@@ -38,6 +38,21 @@ One line is enough. Screenshots help.
 - [ ] **A real photo upload hasn't been confirmed yet** on the live app, with the Cloudinary key in Render.
   Test: add a photo to an order, and add one while creating an order.
 
+### Payments and bills on the order page (suggestions, 2 Dec)
+- [ ] **Owner buttons right under the payment steps on the order page.**
+  - **Under "1. Advance":** an **"Add advance payment"** button that opens a small form (amount and date),
+    so the advance can be recorded without going through Edit order. If an advance is already there, the button
+    changes it.
+  - **Under "2. Bill":** a proper **"Make bill"** button instead of today's small "Create bill →" text link.
+    It starts a bill for this customer with this suit already ticked. When the suit is already billed, it shows
+    "Open bill B-…".
+  - Owner only, like making bills today. The uploader keeps recording payments as now.
+- [ ] **Editing a bill that's already paid takes too many steps.** Today a paid bill is locked (on purpose: its
+  payment is already counted as money received). You tap "Undo payment", then edit, then mark it paid again.
+  Suggestion: an **Edit** button on paid bills that explains this and offers **"Undo payment and edit"** in one
+  tap, then asks whether to mark it paid again on the same date. The money records stay correct, and every step
+  goes in the activity log.
+
 ### Bills on WhatsApp
 - [ ] **Bills can't go to a customer's chat fully automatically.** "Send to … on WhatsApp" gets as close as a
   website can: on phones it opens WhatsApp with the bill picture and message (you pick WhatsApp Business, then
