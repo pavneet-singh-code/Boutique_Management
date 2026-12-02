@@ -53,6 +53,18 @@ One line is enough. Screenshots help.
   tap, then asks whether to mark it paid again on the same date. The money records stay correct, and every step
   goes in the activity log.
 
+### Customer page (suggestion, 2 Dec)
+- [ ] **Opening a customer shows a WhatsApp-style chat, but what we want to see is their suits.**
+  Today the customer page is a chat timeline: orders as green bubbles, bills as white bubbles.
+  Suggestion: open on **all the suits this customer has booked**, as cards (newest order number first), each with:
+  the suit's photo, order number, design, stage (received / in work / ready / delivered), delivery date and
+  payment state (advance / billed / paid).
+  - At the top: the customer's name, phone (call / WhatsApp buttons), number of suits and anything still owed.
+  - Filters: All / Still being made / Ready / Delivered.
+  - Bills and notes & measurements stay on the page, below the suits or on their own tab, not mixed in as chat
+    bubbles.
+  - Keep the "New order for …" and "Create bill" buttons.
+
 ### Bills on WhatsApp
 - [ ] **Bills can't go to a customer's chat fully automatically.** "Send to … on WhatsApp" gets as close as a
   website can: on phones it opens WhatsApp with the bill picture and message (you pick WhatsApp Business, then
