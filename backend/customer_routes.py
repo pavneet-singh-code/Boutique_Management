@@ -199,6 +199,53 @@ def update_bill(bill_id: int, data: schemas.BillUpdate, db: Session = Depends(ge
     return services.bill_response(get_bill_or_404(db, bill_id))
 
 
+@router.post("/bills/combine", response_model=schemas.BillResponse)
+def combine_bills(data: schemas.BillCombine, db: Session = Depends(get_db), user=Depends(OWNER)):
+    """Puts the suits of several unpaid bills of one customer on one new bill
+    (prices and discounts kept), so the customer gets a single bill to pay."""
+    ids = list(dict.fromkeys(data.bill_ids))
+    if len(ids) < 2:
+        raise HTTPException(status_code=422, detail="Choose at least two bills to combine.")
+    bills = [get_bill_or_404(db, bill_id) for bill_id in ids]
+    if len({bill.customer_id for bill in bills}) != 1:
+        services.conflict("bills_other_customer", "Only bills of the same customer can be combined.")
+    paid = [bill.bill_number for bill in bills if bill.status == "paid"]
+    if paid:
+        services.conflict("bill_paid", f"Paid bills can't be combined: {', '.join(paid)}.")
+
+    issued_on = date.today()
+    combined = models.Bill(
+        bill_number=services.next_bill_number(db, issued_on),
+        customer_id=bills[0].customer_id,
+        discount=sum(bill.discount or 0 for bill in bills),
+        status="draft",
+        issued_on=issued_on,
+        created_by=user.id,
+    )
+    db.add(combined)
+    db.flush()
+    for bill in bills:
+        for order in list(bill.orders):
+            order.bill_id = combined.id
+            order.billed_date = issued_on
+        activity.log(db, user, "bill", bill.id, "combined", label=f"{bill.bill_number} {bill.customer.name}", into=combined.bill_number)
+    db.flush()
+    for bill in bills:
+        db.refresh(bill)
+        db.delete(bill)
+    db.flush()
+    db.refresh(combined)
+    summary = services.bill_response(combined)
+    activity.log(
+        db, user, "bill", combined.id, "created",
+        label=f"{combined.bill_number} {combined.customer.name}",
+        suits=len(summary["lines"]), amount_due=summary["amount_due"],
+        combined_from=[bill.bill_number for bill in bills],
+    )
+    db.commit()
+    return services.bill_response(get_bill_or_404(db, combined.id))
+
+
 @router.post("/bills/{bill_id}/sent", response_model=schemas.BillResponse)
 def mark_sent(bill_id: int, db: Session = Depends(get_db), user=Depends(OWNER)):
     bill = get_bill_or_404(db, bill_id)

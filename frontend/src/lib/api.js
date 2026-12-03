@@ -509,6 +509,9 @@ export const markBillPaid = (id, paidOn) =>
   thenRefreshOrders(
     request(`/bills/${id}/paid`, { method: "POST", body: { paid_on: paidOn || null } })
   );
+/** Owner: several unpaid bills of one customer become one new bill. */
+export const combineBills = (billIds) =>
+  thenRefreshOrders(request("/bills/combine", { method: "POST", body: { bill_ids: billIds } }));
 export const markBillUnpaid = (id) =>
   thenRefreshOrders(request(`/bills/${id}/unpaid`, { method: "POST" }));
 export const deleteBill = (id) =>

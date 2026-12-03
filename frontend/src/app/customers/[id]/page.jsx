@@ -17,6 +17,7 @@ import {
 import AppShell, { HeaderIconButton } from "../../../components/AppShell";
 import { BillStatus } from "../../../components/Bills";
 import { SuitThumb } from "../../../components/OrderRows";
+import CustomerPayments from "../../../components/CustomerPayments";
 import { StageChip } from "../../../components/Work";
 import { Avatar, Card, Chip, EmptyState, ErrorBox, SectionTitle, Spinner, cx } from "../../../components/ui";
 import { getCustomer, orderPath } from "../../../lib/api";
@@ -95,6 +96,7 @@ export default function CustomerPage() {
   const seeMoney = useCan("money");
   const seeEarnings = useCan("earnings");
   const [filter, setFilter] = useState("all");
+  const [view, setView] = useState("stage"); // "stage" | "payment"
 
   // Newest order number first.
   const suits = useMemo(
@@ -201,7 +203,33 @@ export default function CustomerPage() {
 
         {/* Their suits */}
         <section>
-          <SectionTitle title={t("customers.theirSuits")} />
+          <SectionTitle
+            title={t("customers.theirSuits")}
+            action={
+              seeMoney && (
+                <div className="flex shrink-0 rounded-full bg-card-2 p-1 text-sm font-semibold">
+                  {["stage", "payment"].map((key) => (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => setView(key)}
+                      aria-pressed={view === key}
+                      className={cx(
+                        "rounded-full px-3.5 py-1.5 transition",
+                        view === key ? "bg-card text-ink shadow-sm" : "text-muted"
+                      )}
+                    >
+                      {t(`customers.view.${key}`)}
+                    </button>
+                  ))}
+                </div>
+              )
+            }
+          />
+          {view === "payment" && seeMoney ? (
+            <CustomerPayments customer={customer} suits={suits} canBill={canBill} />
+          ) : (
+          <>
           <div className="no-scrollbar flex gap-2 overflow-x-auto px-4 pb-3 md:px-0">
             {Object.keys(FILTERS).map((key) => (
               <Chip key={key} active={filter === key} onClick={() => setFilter(key)}>
@@ -217,6 +245,8 @@ export default function CustomerPage() {
                 <SuitCard key={order.id} order={order} seeMoney={seeMoney} />
               ))}
             </div>
+          )}
+          </>
           )}
         </section>
 

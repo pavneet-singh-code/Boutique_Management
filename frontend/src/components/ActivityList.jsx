@@ -122,7 +122,8 @@ export function describe(entry, t, locale, meId) {
   if (d.automatic) text = `${text} ${t("act.auto")}`;
 
   let href = null;
-  if (entry.action !== "deleted" && entry.entity_id) {
+  // Deleted bills, and bills combined into another, no longer exist.
+  if (entry.action !== "deleted" && entry.action !== "combined" && entry.entity_id) {
     if (entry.entity === "order") href = `/orders/${entry.entity_id}`;
     if (entry.entity === "customer") href = `/customers/${entry.entity_id}`;
     if (entry.entity === "bill") href = `/bills/${entry.entity_id}`;

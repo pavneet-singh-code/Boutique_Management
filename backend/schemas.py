@@ -349,6 +349,10 @@ class BillUpdate(BaseModel):
     discount: Optional[int] = Field(None, ge=0)
 
 
+class BillCombine(BaseModel):
+    bill_ids: List[int] = Field(min_length=2)
+
+
 class BillPaid(BaseModel):
     paid_on: Optional[date] = None
 

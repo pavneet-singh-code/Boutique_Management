@@ -898,6 +898,21 @@ const en = {
   "storage.credits": "{used} of {limit} credits",
   "storage.photoDetail": "{count} photos · {stored} stored · {viewed} viewed this month",
   "storage.photosOnly": "{count} photos · about {size}",
+  "customers.view.stage": "Work",
+  "customers.view.payment": "Payments",
+  "custpay.billedUnpaid": "Billed, not paid · {count}",
+  "custpay.toCollect": "{amount} to collect",
+  "custpay.combine": "Combine {count} bills",
+  "custpay.openToSend": "Open bill to send",
+  "custpay.notBilled": "Ready or delivered, no bill yet · {count}",
+  "custpay.oneBillForAll": "One bill for all",
+  "custpay.making": "Still being made · {count}",
+  "custpay.paid": "Paid · {count}",
+  "custpay.received": "{amount} received",
+  "custpay.combineTitle": "Combine {count} bills into one?",
+  "custpay.combineBody": "{bills} become one new bill of {amount}, with the same prices and discounts. The old bills are removed. You can send the new bill straight away.",
+  "custpay.combineConfirm": "Combine bills",
+  "act.bill.combined": "{actor} combined bill {label} into another bill",
 };
 
 const hi = {
@@ -1775,6 +1790,21 @@ const hi = {
   "storage.credits": "{limit} में से {used} क्रेडिट",
   "storage.photoDetail": "{count} फ़ोटो · {stored} रखी हैं · इस महीने {viewed} देखी गईं",
   "storage.photosOnly": "{count} फ़ोटो · लगभग {size}",
+  "customers.view.stage": "काम",
+  "customers.view.payment": "पैसे",
+  "custpay.billedUnpaid": "बिल बना, पैसे नहीं मिले · {count}",
+  "custpay.toCollect": "{amount} लेने हैं",
+  "custpay.combine": "{count} बिल जोड़ें",
+  "custpay.openToSend": "बिल खोलकर भेजें",
+  "custpay.notBilled": "तैयार या दे दिया, बिल नहीं बना · {count}",
+  "custpay.oneBillForAll": "सबका एक बिल",
+  "custpay.making": "बन रहे हैं · {count}",
+  "custpay.paid": "पैसे मिल गए · {count}",
+  "custpay.received": "{amount} मिले",
+  "custpay.combineTitle": "{count} बिलों को एक बिल बनाएँ?",
+  "custpay.combineBody": "{bills} मिलकर {amount} का एक नया बिल बनेंगे, वही दाम और छूट के साथ। पुराने बिल हट जाएँगे। नया बिल तुरंत भेज सकते हैं।",
+  "custpay.combineConfirm": "बिल जोड़ें",
+  "act.bill.combined": "{actor} ने बिल {label} को दूसरे बिल में जोड़ा",
 };
 
 export const dictionaries = { en, hi };
