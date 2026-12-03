@@ -3,6 +3,7 @@
 import { useCallback, useMemo, useState } from "react";
 import Link from "next/link";
 import { FilePlus, ReceiptIndianRupee, RefreshCw } from "lucide-react";
+import { OrderMiniRow } from "../../components/OrderRows";
 import AppShell, { HeaderIconButton } from "../../components/AppShell";
 import { BillStatus } from "../../components/Bills";
 import {
@@ -12,21 +13,54 @@ import {
   ErrorBox,
   LinkButton,
   PageHeading,
+  SectionTitle,
   Spinner,
   StatTile,
 } from "../../components/ui";
 import { getBills } from "../../lib/api";
 import { useI18n } from "../../lib/i18n";
-import { formatDate, formatMoney } from "../../lib/orders";
+import { formatDate, formatMoney, orderNumberValue } from "../../lib/orders";
+
+/**
+ * Suits that are made (ready or delivered) but whose money isn't recorded as
+ * received yet: either no bill has been made, or the bill isn't paid.
+ */
+function suitsToBill(orders) {
+  const done = orders
+    .filter((o) => (o.status === "ready" || o.status === "delivered") && o.payment_state !== "paid")
+    .sort((a, b) => orderNumberValue(b) - orderNumberValue(a));
+  return {
+    noBill: done.filter((o) => !o.bill_id),
+    unpaidBill: done.filter((o) => o.bill_id),
+  };
+}
+
+function ToBillList({ title, help, orders, renderAction }) {
+  if (orders.length === 0) return null;
+  return (
+    <section className="mb-6">
+      <SectionTitle title={`${title} · ${orders.length}`} help={help} />
+      <ul className="divide-y divide-line bg-card md:overflow-hidden md:rounded-2xl md:border md:border-line">
+        {orders.map((order) => (
+          <OrderMiniRow key={order.id} order={order} action={renderAction(order)} />
+        ))}
+      </ul>
+    </section>
+  );
+}
 import { useResource } from "../../lib/useResource";
+import { useOrders } from "../../lib/useOrders";
 import { useCan } from "../../lib/roles";
 
 export default function BillsPage() {
   const { t, locale } = useI18n();
   const loader = useCallback(() => getBills(), []);
   const { data: bills, error, loading, reload } = useResource(loader, true, "bills");
-  const [filter, setFilter] = useState("unpaid");
+  const [filter, setFilter] = useState("toBill");
   const canBill = useCan("makeBills");
+  const { orders } = useOrders();
+  const toBill = useMemo(() => suitsToBill(orders || []), [orders]);
+  const toBillCount = toBill.noBill.length + toBill.unpaidBill.length;
 
   const visible = useMemo(() => {
     if (!bills) return [];
@@ -78,14 +112,45 @@ export default function BillsPage() {
           </div>
 
           <div className="no-scrollbar flex gap-2 overflow-x-auto px-4 py-3 md:px-0">
-            {["unpaid", "paid", "all"].map((key) => (
+            {["toBill", "unpaid", "paid", "all"].map((key) => (
               <Chip key={key} active={filter === key} onClick={() => setFilter(key)}>
                 {key === "all" ? t("common.all") : t(`bills.${key}`)}
+                {key === "toBill" && toBillCount > 0 ? ` · ${toBillCount}` : ""}
               </Chip>
             ))}
           </div>
 
-          {visible.length === 0 ? (
+          {filter === "toBill" ? (
+            toBillCount === 0 ? (
+              <EmptyState icon={ReceiptIndianRupee} title={t("bills.toBillEmpty")} />
+            ) : (
+              <div className="pt-2">
+                <ToBillList
+                  title={t("bills.noBillYet")}
+                  help={t("bills.noBillYetHelp")}
+                  orders={toBill.noBill}
+                  renderAction={(order) =>
+                    canBill && order.customer_id ? (
+                      <LinkButton href={`/bills/new?customer=${order.customer_id}&orders=${order.id}`} size="sm">
+                        <FilePlus size={16} />
+                        <span className="hidden sm:inline">{t("pay.makeBill")}</span>
+                      </LinkButton>
+                    ) : null
+                  }
+                />
+                <ToBillList
+                  title={t("bills.notPaidYet")}
+                  help={t("bills.notPaidYetHelp")}
+                  orders={toBill.unpaidBill}
+                  renderAction={(order) => (
+                    <LinkButton href={`/bills/${order.bill_id}`} variant="secondary" size="sm">
+                      {order.bill_number}
+                    </LinkButton>
+                  )}
+                />
+              </div>
+            )
+          ) : visible.length === 0 ? (
             <EmptyState icon={ReceiptIndianRupee} title={t("bills.empty")} />
           ) : (
             <ul className="bg-card md:overflow-hidden md:rounded-2xl md:border md:border-line">

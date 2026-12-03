@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { CalendarDays, ClipboardList } from "lucide-react";
 import AppShell from "../../components/AppShell";
@@ -28,12 +28,18 @@ import {
   summarise,
 } from "../../lib/orders";
 import { useOrders } from "../../lib/useOrders";
+import { useResource } from "../../lib/useResource";
+import { getSalaryYear } from "../../lib/api";
 
 export default function YearlyReviewPage() {
   const router = useRouter();
   const { t, locale } = useI18n();
   const { orders, ready, error, reload } = useOrders();
   const [year, setYear] = useState(() => new Date().getFullYear());
+  const salaryLoader = useCallback(() => getSalaryYear(year), [year]);
+  const { data: salaryYear } = useResource(salaryLoader, true, `salaries:${year}`);
+  const salaryOf = (key) => salaryYear?.months?.[key] ?? 0;
+  const salaryTotal = salaryYear ? Object.values(salaryYear.months).reduce((sum, v) => sum + v, 0) : null;
 
   const report = useMemo(() => {
     const inYear = orders.filter((order) => orderMonthKey(order)?.startsWith(`${year}-`));
@@ -104,10 +110,17 @@ export default function YearlyReviewPage() {
         <Spinner />
       ) : ready ? (
         <div className="space-y-6">
-          <div className="grid grid-cols-2 gap-3 px-4 md:gap-4 md:px-0 lg:grid-cols-3 xl:grid-cols-6">
+          <div className="grid grid-cols-2 gap-3 px-4 md:gap-4 md:px-0 lg:grid-cols-4">
             <StatTile tone="accent" label={t("dash.orders")} value={stats.count} />
             <StatTile label={t("dash.value")} value={formatMoney(stats.value, locale)} />
             <StatTile label={t("pay.received")} value={formatMoney(report.received, locale)} />
+            <StatTile label={t("salary.salaries")} value={salaryTotal == null ? "…" : formatMoney(salaryTotal, locale)} />
+            <StatTile
+              tone="accent"
+              label={t("salary.profit")}
+              value={salaryTotal == null ? "…" : formatMoney(report.received - salaryTotal, locale)}
+              note={t("salary.profitNote")}
+            />
             <StatTile label={t("dash.balance")} value={formatMoney(stats.balance, locale)} />
             <StatTile label={t("yearly.customers")} value={report.customers} />
             <StatTile
@@ -158,7 +171,9 @@ export default function YearlyReviewPage() {
                           <th className="px-4 py-2.5 font-medium md:px-5">{t("reports.month")}</th>
                           <th className="px-3 py-2.5 text-right font-medium">{t("dash.orders")}</th>
                           <th className="px-3 py-2.5 text-right font-medium">{t("dash.value")}</th>
-                          <th className="px-4 py-2.5 text-right font-medium md:px-5">{t("pay.received")}</th>
+                          <th className="px-3 py-2.5 text-right font-medium">{t("pay.received")}</th>
+                          <th className="px-3 py-2.5 text-right font-medium">{t("salary.salaries")}</th>
+                          <th className="px-4 py-2.5 text-right font-medium md:px-5">{t("salary.profit")}</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-line">
@@ -177,8 +192,14 @@ export default function YearlyReviewPage() {
                             <td className="px-3 py-2.5 text-right tabular-nums">
                               {formatMoney(m.stats.value, locale)}
                             </td>
-                            <td className="px-4 py-2.5 text-right tabular-nums md:px-5">
+                            <td className="px-3 py-2.5 text-right tabular-nums">
                               {formatMoney(m.received, locale)}
+                            </td>
+                            <td className="px-3 py-2.5 text-right tabular-nums">
+                              {formatMoney(salaryOf(m.key), locale)}
+                            </td>
+                            <td className="px-4 py-2.5 text-right font-semibold tabular-nums md:px-5">
+                              {formatMoney(m.received - salaryOf(m.key), locale)}
                             </td>
                           </tr>
                         ))}

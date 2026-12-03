@@ -306,12 +306,43 @@ function setOrderPhotos(orderId, change) {
  * Shrinks the picture on the phone, uploads it straight to Cloudinary
  * (with a one-time permission from our server), then saves it on the order.
  */
+// Cloudinary's free plan takes pictures up to 10 MB.
+const MAX_ORIGINAL_BYTES = 10 * 1024 * 1024;
+
+/** Tries a step again after a short pause (phones often drop a request). */
+async function withRetry(step, tries = 2) {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await step();
+    } catch (err) {
+      // Network trouble or a server waking up (5xx) — not a refusal such as "too many photos".
+      const retryable = !err?.code && (!err?.status || err.status >= 500);
+      if (attempt >= tries || !retryable) throw err;
+      await new Promise((resolve) => setTimeout(resolve, 1500 * attempt));
+    }
+  }
+}
+
+/** Shrinks the photo; if this browser can't open it (e.g. some HEIC photos), sends the original. */
+async function preparePhoto(file) {
+  try {
+    return await shrinkImage(file);
+  } catch {
+    if (file.size > MAX_ORIGINAL_BYTES) throw new Error("error.photoTooBig");
+    return { blob: file, width: null, height: null, original: true };
+  }
+}
+
+/**
+ * Shrinks the picture on the phone, uploads it straight to Cloudinary
+ * (with a one-time permission from our server), then saves it on the order.
+ */
 export async function uploadOrderPhoto(orderId, file, { kind, note } = {}) {
-  const { blob, width, height } = await shrinkImage(file);
-  const sign = await request(`/orders/${orderId}/photos/upload-signature`, { method: "POST" });
+  const { blob, width, height, original } = await preparePhoto(file);
+  const sign = await withRetry(() => request(`/orders/${orderId}/photos/upload-signature`, { method: "POST" }));
 
   const form = new FormData();
-  form.append("file", blob, "photo.jpg");
+  form.append("file", blob, original ? file.name || "photo" : "photo.jpg");
   form.append("api_key", sign.api_key);
   form.append("timestamp", String(sign.timestamp));
   form.append("public_id", sign.public_id);
@@ -319,26 +350,43 @@ export async function uploadOrderPhoto(orderId, file, { kind, note } = {}) {
 
   let uploaded;
   try {
-    const response = await fetch(sign.upload_url, { method: "POST", body: form });
-    uploaded = await response.json();
-    if (!response.ok) throw new Error(uploaded?.error?.message || "error.photoUpload");
+    uploaded = await withRetry(async () => {
+      let response;
+      try {
+        response = await fetch(sign.upload_url, { method: "POST", body: form });
+      } catch {
+        throw new Error("error.photoUpload"); // offline / connection dropped: retry
+      }
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        const refused = new Error(body?.error?.message || "error.photoUpload");
+        refused.status = response.status; // Cloudinary said no: don't retry
+        throw refused;
+      }
+      return body;
+    });
   } catch (err) {
-    throw new Error(err?.message?.startsWith("error.") ? err.message : "error.photoUpload");
+    console.warn("Photo upload to Cloudinary failed:", err?.message);
+    if (/too large|file size/i.test(err?.message || "")) throw new Error("error.photoTooBig");
+    if (/invalid image|unsupported/i.test(err?.message || "")) throw new Error("error.photoRead");
+    throw new Error("error.photoUpload");
   }
 
-  const photo = await request(`/orders/${orderId}/photos`, {
-    method: "POST",
-    body: {
-      public_id: uploaded.public_id,
-      version: uploaded.version,
-      signature: uploaded.signature,
-      width: uploaded.width ?? width,
-      height: uploaded.height ?? height,
-      bytes: uploaded.bytes ?? blob.size,
-      kind: kind || "fabric",
-      note: note || null,
-    },
-  });
+  const photo = await withRetry(() =>
+    request(`/orders/${orderId}/photos`, {
+      method: "POST",
+      body: {
+        public_id: uploaded.public_id,
+        version: uploaded.version,
+        signature: uploaded.signature,
+        width: uploaded.width ?? width,
+        height: uploaded.height ?? height,
+        bytes: uploaded.bytes ?? blob.size,
+        kind: kind || "fabric",
+        note: note || null,
+      },
+    })
+  );
   setOrderPhotos(orderId, (photos) =>
     photos.some((p) => p.id === photo.id) ? photos : [...photos, photo]
   );
@@ -470,6 +518,15 @@ export const deleteBill = (id) =>
 
 export const getAppSettings = () => request("/settings");
 export const saveAppSettings = (data) => request("/settings", { method: "PUT", body: data });
+
+/* ---------------- Salaries (owner only), for profit in the reports ---------------- */
+export const getSalaries = (month) => request(`/salaries/${month}`);
+export const saveSalaries = (month, entries) =>
+  request(`/salaries/${month}`, { method: "PUT", body: { entries } });
+export const getSalaryYear = (year) => request(`/salaries?year=${year}`);
+
+/** Owner: how much of the free database / photo plans is used. */
+export const getStorageUsed = () => request("/admin/storage");
 
 /* ---------------- Work: tasks and order stages ---------------- */
 

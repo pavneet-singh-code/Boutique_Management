@@ -101,6 +101,34 @@ def delete(public_id):
         return False
 
 
+def usage():
+    """This month's Cloudinary usage (storage, bandwidth, credits), or None."""
+    config = _config()
+    if not config:
+        return None
+    try:
+        response = requests.get(
+            f"https://api.cloudinary.com/v1_1/{config['cloud_name']}/usage",
+            auth=(config["api_key"], config["api_secret"]),
+            timeout=15,
+        )
+        if not response.ok:
+            return None
+        data = response.json()
+    except (requests.RequestException, ValueError):
+        return None
+    credits = data.get("credits") or {}
+    return {
+        "plan": data.get("plan"),
+        "storage_bytes": (data.get("storage") or {}).get("usage"),
+        "bandwidth_bytes": (data.get("bandwidth") or {}).get("usage"),
+        "transformations": (data.get("transformations") or {}).get("usage"),
+        "credits_used": credits.get("usage"),
+        "credits_limit": credits.get("limit"),
+        "last_updated": data.get("last_updated"),
+    }
+
+
 def url(public_id, version, transform=FULL):
     name = cloud_name()
     if not name or not public_id:

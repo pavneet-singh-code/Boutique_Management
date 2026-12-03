@@ -18,6 +18,7 @@ import {
   Download,
   FilePlus,
   House,
+  ImageOff,
   LayoutDashboard,
   ListTodo,
   LogOut,
@@ -53,6 +54,7 @@ const sidebarSections = [
     items: [
       { label: "nav.orders", path: "/orders", icon: ClipboardList, exact: true, feature: "orders" },
       { label: "nav.pending", path: "/pending", icon: ListTodo, feature: "editOrders" },
+      { label: "nav.missing", path: "/orders/missing-details", icon: ImageOff, feature: "editOrders" },
       { label: "nav.upload", path: "/upload-orders", icon: Upload, feature: "upload" },
       { label: "nav.newOrder", path: "/orders/new", icon: FilePlus, feature: "editOrders" },
       { label: "nav.bills", path: "/bills", icon: ReceiptIndianRupee, feature: "bills" },
@@ -152,7 +154,7 @@ function Sidebar() {
 
   return (
     <aside className="glass fixed inset-y-3 left-3 z-40 hidden w-60 flex-col rounded-[2rem] shadow-md ring-1 ring-white md:flex">
-      <Link href="/dashboard" className="press m-3 flex items-center gap-3 rounded-[1.6rem] bg-sand p-3">
+      <Link href={homeFor(me?.role)} className="press m-3 flex items-center gap-3 rounded-[1.6rem] bg-sand p-3">
         <Image
           src="/brand/icon-96.png"
           alt=""
@@ -520,6 +522,14 @@ export default function AppShell({
   }, [router]);
 
   const allowed = !feature || !me || can(me.role, feature);
+  const pathname = usePathname();
+
+  // The installed app opens on Home (/dashboard). People who can't see the
+  // owner's Home (e.g. workers) go straight to their own first screen.
+  const wrongHome = !allowed && pathname === "/dashboard";
+  useEffect(() => {
+    if (wrongHome) router.replace(homeFor(me?.role));
+  }, [wrongHome, me?.role, router]);
 
   return (
     <div className="min-h-dvh text-ink">
@@ -543,7 +553,7 @@ export default function AppShell({
           )}
         >
           <div className="page-enter mx-auto w-full max-w-[1400px]">
-            {allowed ? children : <NoAccess role={me?.role} />}
+            {allowed ? children : wrongHome ? null : <NoAccess role={me?.role} />}
             <DoodleFooter />
           </div>
         </main>

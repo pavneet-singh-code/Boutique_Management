@@ -13,12 +13,14 @@ load_dotenv()
 from fastapi import FastAPI, UploadFile, File, HTTPException, Depends, Response
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy import func, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 from starlette.background import BackgroundTask
 from typing import List
 
 import models, schemas, services
+import photos as photo_service
 from database import IS_SQLITE, engine, get_db, make_engine
 from db_copy import copy_database
 from pdf_processor import (
@@ -30,6 +32,7 @@ import activity
 from auth import OWNER, STAFF, VIEWERS
 from auth_routes import router as auth_router
 from customer_routes import router as customer_router
+from salary_routes import router as salary_router
 from employee_routes import router as employee_router
 from work_routes import roll_over_tasks, router as work_router, set_stage
 from content_routes import router as content_router
@@ -92,6 +95,9 @@ app.include_router(content_router)
 
 # Photos on orders (stored on Cloudinary)
 app.include_router(photo_router)
+
+# Monthly salaries, for profit in the reports (owner only)
+app.include_router(salary_router)
 
 
 # CORS
@@ -519,6 +525,29 @@ def data_check(
         "unusual_format": unusual,
         "date_problems": date_problems,
         "blocking": len(duplicates) + len(missing),
+    }
+
+
+# How much of the free storage plans is used (owner only)
+NEON_FREE_BYTES = 512 * 1024 * 1024  # Neon free plan: 0.5 GB per project
+
+
+@app.get("/api/v1/admin/storage")
+def storage_used(current_user: models.Employee = Depends(OWNER), db: Session = Depends(get_db)):
+    if IS_SQLITE:
+        path = engine.url.database
+        database_bytes = os.path.getsize(path) if path and os.path.exists(path) else None
+        database_limit = None
+    else:
+        database_bytes = db.execute(text("SELECT pg_database_size(current_database())")).scalar()
+        database_limit = NEON_FREE_BYTES
+    photo_count, photo_bytes = db.query(
+        func.count(models.OrderPhoto.id), func.coalesce(func.sum(models.OrderPhoto.bytes), 0)
+    ).one()
+    return {
+        "database": {"bytes": database_bytes, "limit_bytes": database_limit, "kind": engine.dialect.name},
+        "photos": {"count": photo_count, "bytes": int(photo_bytes or 0)},
+        "cloudinary": photo_service.usage(),
     }
 
 

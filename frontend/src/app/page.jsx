@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import { ArrowRight, Sparkles, Upload } from "lucide-react";
+import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { getMe, getToken } from "../lib/api";
 import { homeFor } from "../lib/roles";
@@ -16,6 +17,11 @@ export default function Home() {
   const { t, lang } = useI18n();
 
   const enter = () => router.push(getToken() ? homeFor(getMe()?.role) : "/login");
+
+  // Already logged in: skip the welcome page and open their own first screen.
+  useEffect(() => {
+    if (getToken()) router.replace(homeFor(getMe()?.role));
+  }, [router]);
   const upload = () => router.push(getToken() ? "/upload-orders" : "/login");
 
   return (

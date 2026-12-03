@@ -6,13 +6,14 @@ import {
   CircleCheck,
   CircleDashed,
   FileText,
+  ImageOff,
   LoaderCircle,
   ReceiptIndianRupee,
   Wallet,
 } from "lucide-react";
-import { createBill, getCustomer, updateBill } from "../lib/api";
+import { createBill, getCustomer, updateBill, updateOrder } from "../lib/api";
 import { upiLink, upiQrDataUrl } from "../lib/bill";
-import { useI18n } from "../lib/i18n";
+import { BILL_LOCALE, billT, useI18n } from "../lib/i18n";
 import {
   amount,
   clean,
@@ -21,7 +22,8 @@ import {
   toISODate,
 } from "../lib/orders";
 import { useResource } from "../lib/useResource";
-import { Button, Card, EmptyState, Notice, Spinner, cx } from "./ui";
+import { coverPhoto } from "../lib/photos";
+import { Button, Card, ConfirmDialog, EmptyState, LinkButton, Notice, Spinner, cx } from "./ui";
 
 /* ---------------- Status chip ---------------- */
 
@@ -47,7 +49,9 @@ export function BillStatus({ status }) {
 /* ---------------- The bill itself (screen + print) ---------------- */
 
 export function BillDocument({ bill, settings }) {
-  const { t, locale } = useI18n();
+  // The bill goes to customers, so it is always in English.
+  const t = billT;
+  const locale = BILL_LOCALE;
   const link = upiLink(settings, bill);
   const [qr, setQr] = useState(null);
 
@@ -300,6 +304,7 @@ export function BillEditor({ customerId, bill, preselect = [], onSaved }) {
         <ul className="divide-y divide-line">
           {available.map((order) => {
             const line = lines[order.id];
+            const photo = coverPhoto(order.photos);
             return (
               <li
                 key={order.id}
@@ -314,6 +319,22 @@ export function BillEditor({ customerId, bill, preselect = [], onSaved }) {
                     }
                     className="mt-1 h-5 w-5 shrink-0 accent-[var(--accent)]"
                   />
+                  {/* The suit's photo, so it's clear which suit this is. */}
+                  {photo ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={photo.thumb_url}
+                      alt=""
+                      width={56}
+                      height={56}
+                      loading="lazy"
+                      className="h-14 w-14 shrink-0 rounded-xl object-cover"
+                    />
+                  ) : (
+                    <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-card-2 text-muted">
+                      <ImageOff size={18} />
+                    </span>
+                  )}
                   <span className="min-w-0 flex-1">
                     <span className="block text-sm font-semibold text-accent-ink">
                       #{order.order_number || order.id}
@@ -423,12 +444,76 @@ function Step({ done, icon: Icon, title, children }) {
   );
 }
 
-export function PaymentSteps({ order }) {
+/** Owner: record or change the advance without opening "Edit order". */
+function AdvanceDialog({ order, onClose }) {
+  const { t, tError } = useI18n();
+  // Starts from the current advance (the dialog is mounted only while open).
+  const [value, setValue] = useState(order.advance_amount ? String(order.advance_amount) : "");
+  const [date, setDate] = useState(order.advance_date || order.order_date || toISODate(new Date()));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  const save = async () => {
+    const money = amount(value);
+    if (money == null || money < 0) {
+      setError(t("pay.advanceNeeded"));
+      return;
+    }
+    setBusy(true);
+    setError("");
+    try {
+      await updateOrder(order.id, { advance_amount: money, advance_date: date || null });
+      onClose();
+    } catch (err) {
+      setError(tError(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const inputClass =
+    "mt-1.5 h-11 w-full rounded-xl border border-line bg-card px-3 text-[16px] outline-none focus:border-accent";
+  return (
+    <ConfirmDialog
+      open
+      tone="primary"
+      title={order.advance_amount ? t("pay.changeAdvance") : t("pay.addAdvance")}
+      body={t("pay.advanceHelp")}
+      confirmLabel={t("common.save")}
+      busy={busy}
+      onCancel={onClose}
+      onConfirm={save}
+    >
+      <div className="space-y-3">
+        <label className="block">
+          <span className="text-[13px] font-medium text-ink-2">{t("pay.advanceAmount")}</span>
+          <input
+            inputMode="decimal"
+            value={value}
+            onChange={(event) => setValue(event.target.value)}
+            placeholder="0"
+            className={inputClass}
+          />
+        </label>
+        <label className="block">
+          <span className="text-[13px] font-medium text-ink-2">{t("pay.advanceDate")}</span>
+          <input type="date" value={date} onChange={(event) => setDate(event.target.value)} className={inputClass} />
+        </label>
+        {error && <Notice tone="error">{error}</Notice>}
+      </div>
+    </ConfirmDialog>
+  );
+}
+
+export function PaymentSteps({ order, canBill = false }) {
   const { t, locale } = useI18n();
+  const [advanceOpen, setAdvanceOpen] = useState(false);
   const on = (date) =>
     date ? ` ${t("pay.onDate", { date: formatDate(date, locale) })}` : "";
   const billed = order.final_total != null;
   const paid = order.payment_state === "paid";
+  // The advance can't change once the bill is paid (it's part of the money received).
+  const canChangeAdvance = canBill && !paid;
 
   return (
     <div>
@@ -446,33 +531,47 @@ export function PaymentSteps({ order }) {
               {t("pay.estimate")}: {formatMoney(order.estimated_total, locale)}
             </span>
           )}
+          {canChangeAdvance && (
+            <Button variant="secondary" size="sm" className="mt-2" onClick={() => setAdvanceOpen(true)}>
+              <Wallet size={16} />
+              {order.advance_amount ? t("pay.changeAdvance") : t("pay.addAdvance")}
+            </Button>
+          )}
         </Step>
         <Step done={billed} icon={FileText} title={`2. ${t("pay.step2")}`}>
           {billed ? (
             <>
               {formatMoney(order.final_total, locale)}
               {on(order.billed_date)}
-              {order.bill_id && (
-                <Link
-                  href={`/bills/${order.bill_id}`}
-                  className="ml-2 font-medium text-accent-ink"
-                >
-                  {t("pay.viewBill", { number: order.bill_number })} →
-                </Link>
-              )}
+              {order.bill_id &&
+                (canBill ? (
+                  <LinkButton href={`/bills/${order.bill_id}`} variant="secondary" size="sm" className="mt-2 flex w-fit">
+                    <FileText size={16} />
+                    {t("pay.openBill", { number: order.bill_number })}
+                  </LinkButton>
+                ) : (
+                  <Link href={`/bills/${order.bill_id}`} className="ml-2 font-medium text-accent-ink">
+                    {t("pay.viewBill", { number: order.bill_number })} →
+                  </Link>
+                ))}
             </>
           ) : (
-            <span className="flex flex-wrap items-center gap-2">
+            <>
               {t("pay.notBilled")}
-              {order.customer_id && (
-                <Link
-                  href={`/bills/new?customer=${order.customer_id}&orders=${order.id}`}
-                  className="font-medium text-accent-ink"
-                >
-                  {t("pay.createBill")} →
-                </Link>
-              )}
-            </span>
+              {canBill &&
+                (order.customer_id ? (
+                  <LinkButton
+                    href={`/bills/new?customer=${order.customer_id}&orders=${order.id}`}
+                    size="sm"
+                    className="mt-2 flex w-fit"
+                  >
+                    <ReceiptIndianRupee size={16} />
+                    {t("pay.makeBill")}
+                  </LinkButton>
+                ) : (
+                  <span className="mt-1 block text-xs text-muted">{t("pay.needsCustomer")}</span>
+                ))}
+            </>
           )}
         </Step>
         <Step done={paid} icon={CircleDashed} title={`3. ${t("pay.step3")}`}>
@@ -489,6 +588,9 @@ export function PaymentSteps({ order }) {
           {formatMoney(order.received ?? 0, locale)}
         </span>
       </div>
+      {canChangeAdvance && advanceOpen && (
+        <AdvanceDialog order={order} onClose={() => setAdvanceOpen(false)} />
+      )}
     </div>
   );
 }

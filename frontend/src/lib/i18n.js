@@ -41,6 +41,23 @@ export function setLanguage(lang) {
   window.dispatchEvent(new Event(CHANGE_EVENT));
 }
 
+/** A translator for one fixed language, e.g. bills always go out in English. */
+export function translatorFor(lang) {
+  return (key, vars) => {
+    let text = dictionaries[lang]?.[key] ?? dictionaries.en[key] ?? key;
+    if (vars) {
+      for (const [name, value] of Object.entries(vars)) {
+        text = text.replaceAll(`{${name}}`, String(value));
+      }
+    }
+    return text;
+  };
+}
+
+// Bills (screen, picture and WhatsApp text) are always in English.
+export const billT = translatorFor("en");
+export const BILL_LOCALE = "en-IN";
+
 const LanguageContext = createContext(null);
 
 export function LanguageProvider({ children }) {

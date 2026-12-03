@@ -32,7 +32,7 @@ import {
 } from "../../../lib/api";
 import { billMessage, sendBillOnWhatsApp, shareBillImage, whatsappLink } from "../../../lib/bill";
 import { showToast } from "../../../lib/toast";
-import { useI18n } from "../../../lib/i18n";
+import { BILL_LOCALE, billT, useI18n } from "../../../lib/i18n";
 import { toISODate } from "../../../lib/orders";
 import { useResource } from "../../../lib/useResource";
 import { useCan } from "../../../lib/roles";
@@ -51,8 +51,10 @@ export default function BillPage() {
   const canBill = useCan("makeBills");
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState("");
-  const [confirm, setConfirm] = useState(null); // "paid" | "delete"
+  const [confirm, setConfirm] = useState(null); // "paid" | "delete" | "editPaid" | "repay"
   const [paidOn, setPaidOn] = useState(toISODate(new Date()));
+  // Set while a paid bill is being edited: the date it was paid on, to mark it paid again.
+  const [wasPaidOn, setWasPaidOn] = useState(null);
 
   const run = async (action) => {
     setBusy(true);
@@ -77,7 +79,7 @@ export default function BillPage() {
   const shareImage = async () => {
     setBusy(true);
     try {
-      await shareBillImage(bill, settings || {}, t, locale);
+      await shareBillImage(bill, settings || {}, billT, BILL_LOCALE);
       markSentIfDraft();
     } catch (err) {
       setActionError(tError(err));
@@ -91,7 +93,7 @@ export default function BillPage() {
     setBusy(true);
     setActionError("");
     try {
-      const result = await sendBillOnWhatsApp(bill, settings || {}, t, locale);
+      const result = await sendBillOnWhatsApp(bill, settings || {}, billT, BILL_LOCALE);
       if (result === "cancelled") return;
       markSentIfDraft();
       if (result === "copied") {
@@ -107,9 +109,33 @@ export default function BillPage() {
   };
 
   const sendText = () => {
-    const link = whatsappLink(bill.customer.phone, billMessage(bill, settings || {}, t, locale));
+    const link = whatsappLink(bill.customer.phone, billMessage(bill, settings || {}, billT, BILL_LOCALE));
     window.open(link, "_blank", "noopener");
     markSentIfDraft();
+  };
+
+  // A paid bill is locked (its money is counted as received): undo the payment, then edit.
+  const startEditingPaid = async () => {
+    const paidDate = bill.paid_on;
+    const result = await run(() => markBillUnpaid(bill.id));
+    if (result) {
+      setWasPaidOn(paidDate);
+      setEditing(true);
+    }
+  };
+
+  const finishEditing = (saved) => {
+    if (saved) setBill(saved);
+    setEditing(false);
+    if (wasPaidOn) {
+      setPaidOn(wasPaidOn);
+      setConfirm("repay");
+    }
+  };
+
+  const repay = async () => {
+    await run(() => markBillPaid(bill.id, paidOn));
+    setWasPaidOn(null);
   };
 
   const remove = async () => {
@@ -146,14 +172,19 @@ export default function BillPage() {
         </Link>
       }
       actions={
-        canBill && !paid && !editing ? (
+        canBill && !editing ? (
           <>
-            <HeaderIconButton label={t("bills.edit")} onClick={() => setEditing(true)}>
+            <HeaderIconButton
+              label={t("bills.edit")}
+              onClick={() => (paid ? setConfirm("editPaid") : setEditing(true))}
+            >
               <Pencil size={20} />
             </HeaderIconButton>
-            <HeaderIconButton label={t("bills.delete")} onClick={() => setConfirm("delete")}>
-              <Trash2 size={20} />
-            </HeaderIconButton>
+            {!paid && (
+              <HeaderIconButton label={t("bills.delete")} onClick={() => setConfirm("delete")}>
+                <Trash2 size={20} />
+              </HeaderIconButton>
+            )}
           </>
         ) : null
       }
@@ -172,14 +203,19 @@ export default function BillPage() {
         {actionError && <Notice tone="error">{actionError}</Notice>}
 
         {editing ? (
-          <BillEditor
-            customerId={bill.customer.id}
-            bill={bill}
-            onSaved={(saved) => {
-              setBill(saved);
-              setEditing(false);
-            }}
-          />
+          <>
+            <div className="flex items-center justify-between gap-3">
+              {wasPaidOn ? (
+                <Notice tone="warn" className="flex-1">{t("bills.editingPaid")}</Notice>
+              ) : (
+                <span />
+              )}
+              <Button variant="secondary" size="sm" onClick={() => finishEditing(null)} disabled={busy}>
+                {t("common.cancel")}
+              </Button>
+            </div>
+            <BillEditor customerId={bill.customer.id} bill={bill} onSaved={finishEditing} />
+          </>
         ) : (
           <>
             <BillDocument bill={bill} settings={settings || {}} />
@@ -235,6 +271,41 @@ export default function BillPage() {
         busy={busy}
         onCancel={() => setConfirm(null)}
         onConfirm={() => run(() => markBillPaid(bill.id, paidOn))}
+      >
+        <label className="block">
+          <span className="text-[13px] font-medium text-ink-2">{t("bills.paidDate")}</span>
+          <input
+            type="date"
+            value={paidOn}
+            onChange={(event) => setPaidOn(event.target.value)}
+            className="mt-1.5 h-11 w-full rounded-xl border border-line bg-card px-3 text-[16px] outline-none focus:border-accent"
+          />
+        </label>
+      </ConfirmDialog>
+
+      <ConfirmDialog
+        open={confirm === "editPaid"}
+        tone="primary"
+        title={t("bills.editPaidTitle", { number: bill.bill_number })}
+        body={t("bills.editPaidBody")}
+        confirmLabel={t("bills.undoAndEdit")}
+        busy={busy}
+        onCancel={() => setConfirm(null)}
+        onConfirm={startEditingPaid}
+      />
+
+      <ConfirmDialog
+        open={confirm === "repay"}
+        tone="primary"
+        title={t("bills.repayTitle", { number: bill.bill_number })}
+        body={t("bills.repayBody")}
+        confirmLabel={t("bills.markPaid")}
+        busy={busy}
+        onCancel={() => {
+          setConfirm(null);
+          setWasPaidOn(null);
+        }}
+        onConfirm={repay}
       >
         <label className="block">
           <span className="text-[13px] font-medium text-ink-2">{t("bills.paidDate")}</span>

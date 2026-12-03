@@ -3,7 +3,7 @@
 The list of things that don't work well yet. We'll work through it next week.
 Tick a box (`[x]`) when something is done.
 
-**Last updated:** 21 Nov 2026
+**Last updated:** 3 Dec 2026
 
 ---
 
@@ -37,9 +37,15 @@ One line is enough. Screenshots help.
 ### Photos
 - [ ] **A real photo upload hasn't been confirmed yet** on the live app, with the Cloudinary key in Render.
   Test: add a photo to an order, and add one while creating an order.
+- [x] **Some photos wouldn't upload** (3 Dec). Photos the browser can't open (often iPhone HEIC photos) are now
+  sent to Cloudinary as they are, uploads retry once when the connection drops or the server is waking up, and
+  a photo over 10 MB says so instead of a general error.
+- [ ] **Old finished suits with no bill.** Many older orders were fully paid at the time (the advance was the whole
+  amount) but have no bill, so they show under Bills → To bill. Each needs a bill (final price = what was paid)
+  marked paid. A one-tap "already paid in full" for these could come next.
 
 ### Payments and bills on the order page (suggestions, 2 Dec)
-- [ ] **Owner buttons right under the payment steps on the order page.**
+- [x] **Owner buttons right under the payment steps on the order page.** *(built 3 Dec)*
   - **Under "1. Advance":** an **"Add advance payment"** button that opens a small form (amount and date),
     so the advance can be recorded without going through Edit order. If an advance is already there, the button
     changes it.
@@ -47,14 +53,14 @@ One line is enough. Screenshots help.
     It starts a bill for this customer with this suit already ticked. When the suit is already billed, it shows
     "Open bill B-…".
   - Owner only, like making bills today. The uploader keeps recording payments as now.
-- [ ] **Editing a bill that's already paid takes too many steps.** Today a paid bill is locked (on purpose: its
+- [x] **Editing a bill that's already paid takes too many steps.** *(built 3 Dec)* Today a paid bill is locked (on purpose: its
   payment is already counted as money received). You tap "Undo payment", then edit, then mark it paid again.
   Suggestion: an **Edit** button on paid bills that explains this and offers **"Undo payment and edit"** in one
   tap, then asks whether to mark it paid again on the same date. The money records stay correct, and every step
   goes in the activity log.
 
 ### Customer page (suggestion, 2 Dec)
-- [ ] **Opening a customer shows a WhatsApp-style chat, but what we want to see is their suits.**
+- [x] **Opening a customer shows a WhatsApp-style chat, but what we want to see is their suits.** *(built 3 Dec)*
   Today the customer page is a chat timeline: orders as green bubbles, bills as white bubbles.
   Suggestion: open on **all the suits this customer has booked**, as cards (newest order number first), each with:
   the suit's photo, order number, design, stage (received / in work / ready / delivered), delivery date and
@@ -106,6 +112,15 @@ One line is enough. Screenshots help.
 ---
 
 ## 3. Done recently
+
+- [x] Bills: a **To bill** tab — ready or delivered suits with no bill, and bills not paid yet (3 Dec).
+- [x] Bills: suit photos next to each order number when making a bill (3 Dec).
+- [x] Bills always go out in English (screen, picture and WhatsApp message) (3 Dec).
+- [x] Workers (and the social media person) open the app straight on their own first screen (3 Dec).
+- [x] Monthly salaries per person and **profit** (money received − salaries) in the monthly and yearly
+  reviews (3 Dec).
+- [x] **Orders missing details** screen: orders without the customer's name, phone number or a photo (3 Dec).
+- [x] Settings → **Storage used**: Neon database and Cloudinary photo usage against the free plans (3 Dec).
 
 - [x] Backend moved from PythonAnywhere to Render; data moved to Neon (13 Nov).
 - [x] Photos on orders, through Cloudinary (21 Nov).

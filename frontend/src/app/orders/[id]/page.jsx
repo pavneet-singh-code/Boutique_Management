@@ -396,7 +396,7 @@ function OrderDetailContent() {
 
         {seeMoney && (
           <Section icon={IndianRupee} title={t("order.payment")}>
-            <PaymentSteps order={order} />
+            <PaymentSteps order={order} canBill={canBill} />
           </Section>
         )}
 

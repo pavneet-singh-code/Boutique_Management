@@ -10,6 +10,7 @@ import {
   DatabaseBackup,
   Download,
   Hash,
+  ImageOff,
   Languages,
   BriefcaseBusiness,
   CalendarCheck,
@@ -28,6 +29,7 @@ import {
 import AppShell from "../../components/AppShell";
 import BoutiqueDetails from "../../components/BoutiqueDetails";
 import MyProfile from "../../components/MyProfile";
+import StorageCard from "../../components/Storage";
 import { Card, LanguageToggle, PageHeading, cx } from "../../components/ui";
 import { downloadBackup, logout, pingServer } from "../../lib/api";
 import { useI18n } from "../../lib/i18n";
@@ -174,6 +176,14 @@ export default function SettingsPage() {
               href="/export-orders"
             />
           )}
+          {can(role, "editOrders") && (
+            <Row
+              icon={ImageOff}
+              title={t("missing.title")}
+              help={t("missing.subtitle")}
+              href="/orders/missing-details"
+            />
+          )}
           {can(role, "dataCheck") && (
             <Row
               icon={Hash}
@@ -191,6 +201,7 @@ export default function SettingsPage() {
               danger={backup.error}
             />
           )}
+          {can(role, "backup") && <StorageCard />}
           {!can(role, "allActivity") && (
             <Row icon={History} title={t("activity.title")} help={t("activity.mine")} href="/activity" />
           )}

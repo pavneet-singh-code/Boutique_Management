@@ -8,6 +8,7 @@ import AppShell from "../../components/AppShell";
 import BarChart from "../../components/BarChart";
 import { PeriodStepper, ReportTabs } from "../../components/PeriodPicker";
 import { Change, TopCustomers } from "../../components/Reports";
+import { SalaryCard } from "../../components/Salaries";
 import { OrderChatList } from "../../components/OrderList";
 import {
   Card,
@@ -38,6 +39,8 @@ function MonthlyContent() {
   const { t, locale } = useI18n();
   const { orders, ready, error, reload } = useOrders();
   const [month, setMonth] = useState(() => searchParams.get("month") || currentMonthKey());
+  const [salaryInfo, setSalaryInfo] = useState(null); // { month, total } from SalaryCard
+  const salaries = salaryInfo?.month === month ? salaryInfo.total : null;
 
   const report = useMemo(() => {
     const inMonth = orders
@@ -73,6 +76,7 @@ function MonthlyContent() {
 
   const { stats, prev } = report;
   const isCurrent = month >= currentMonthKey();
+  const profit = salaries == null ? null : report.received - salaries;
 
   return (
     <AppShell
@@ -105,7 +109,7 @@ function MonthlyContent() {
         <Spinner />
       ) : ready ? (
         <div className="space-y-6">
-          <div className="grid grid-cols-2 gap-3 px-4 md:gap-4 md:px-0 lg:grid-cols-3 xl:grid-cols-6">
+          <div className="grid grid-cols-2 gap-3 px-4 md:gap-4 md:px-0 lg:grid-cols-4">
             <StatTile
               tone="accent"
               label={t("dash.orders")}
@@ -122,6 +126,13 @@ function MonthlyContent() {
               value={formatMoney(report.received, locale)}
               note={<Change now={report.received} before={report.prevReceived} />}
             />
+            <StatTile label={t("salary.salaries")} value={salaries == null ? "…" : formatMoney(salaries, locale)} />
+            <StatTile
+              tone="accent"
+              label={t("salary.profit")}
+              value={profit == null ? "…" : formatMoney(profit, locale)}
+              note={t("salary.profitNote")}
+            />
             <StatTile label={t("dash.balance")} value={formatMoney(stats.balance, locale)} />
             <StatTile
               label={t("monthly.avgOrder")}
@@ -129,6 +140,8 @@ function MonthlyContent() {
             />
             <StatTile label={t("monthly.needsReview")} value={stats.review} />
           </div>
+
+          <SalaryCard key={month} month={month} onSaved={setSalaryInfo} />
 
           {stats.count === 0 ? (
             <Card className="mx-4 md:mx-0">

@@ -404,3 +404,20 @@ export function dateInNumberMonth(orderNumber, orderDate) {
   const lastDay = new Date(number.year, number.month, 0).getDate();
   return `${number.year}-${pad(number.month)}-${pad(Math.min(date.getDate(), lastDay))}`;
 }
+
+/** What a usable order must have: the customer's name and phone, and a photo. */
+export function missingDetails(order) {
+  const missing = [];
+  if (!rawName(order)) missing.push("name");
+  if (!customerPhone(order)) missing.push("phone");
+  if (!(order.photos || []).length) missing.push("photo");
+  return missing;
+}
+
+export function ordersMissingDetails(orders) {
+  return (orders || [])
+    .filter((order) => order.status !== "cancelled")
+    .map((order) => ({ order, missing: missingDetails(order) }))
+    .filter((entry) => entry.missing.length > 0)
+    .sort((a, b) => orderNumberValue(b.order) - orderNumberValue(a.order));
+}

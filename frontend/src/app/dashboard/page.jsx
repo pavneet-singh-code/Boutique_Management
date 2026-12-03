@@ -8,6 +8,7 @@ import {
   CircleHelp,
   ClipboardList,
   Hash,
+  ImageOff,
   ListTodo,
   ReceiptIndianRupee,
   Clock3,
@@ -48,6 +49,7 @@ import {
   parseDate,
   receivedBetween,
   summarise,
+  ordersMissingDetails,
 } from "../../lib/orders";
 import { getDataCheck } from "../../lib/api";
 import { isOpen, pendingGroups } from "../../lib/work";
@@ -102,6 +104,7 @@ export default function DashboardPage() {
       unpaid: orders.filter((order) => order.payment_state === "billed").length,
       unbilled: all.unbilled,
       review: orders.filter((order) => order.needs_review).length,
+      missing: ordersMissingDetails(orders).length,
       upcoming,
       recent,
     };
@@ -310,6 +313,25 @@ export default function DashboardPage() {
                 <span className="block text-sm text-ink-2">{t("check.bannerHelp")}</span>
               </span>
               <ChevronRight size={20} className="shrink-0 text-danger" />
+            </Link>
+          )}
+
+          {/* Orders without the customer's name / phone, or without a photo */}
+          {data.missing > 0 && (
+            <Link
+              href="/orders/missing-details"
+              className="mx-4 flex items-center gap-3 press rounded-3xl bg-card p-4 shadow-sm ring-1 ring-white md:mx-0"
+            >
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-warn-soft text-warn-ink">
+                <ImageOff size={20} />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block font-semibold text-ink">
+                  {t("missing.banner", { count: data.missing })}
+                </span>
+                <span className="block text-sm text-muted">{t("missing.bannerHelp")}</span>
+              </span>
+              <ChevronRight size={20} className="shrink-0 text-muted" />
             </Link>
           )}
 
