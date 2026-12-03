@@ -48,6 +48,11 @@ export function toFormValues(order = {}) {
   form.deliver_date = toISODate(order.deliver_date);
   form.advance_date = toISODate(order.advance_date);
   form.trial_date = toISODate(order.trial_date);
+  // Paid without a bill (e.g. old orders). Suits on a bill are paid through the bill.
+  form.on_bill = Boolean(order.bill_id);
+  form.paid_in_full = !order.bill_id && order.payment_state === "paid";
+  form.paid_total = form.paid_in_full && order.final_total != null ? String(order.final_total) : "";
+  form.paid_on = form.paid_in_full ? toISODate(order.final_payment_date) : "";
   return form;
 }
 
@@ -60,6 +65,13 @@ export function toPayload(form) {
   for (const field of ORDER_FIELDS) {
     const value = String(form[field] ?? "").trim();
     payload[field] = value || null;
+  }
+  if (!form.on_bill) {
+    payload.paid_in_full = Boolean(form.paid_in_full);
+    if (form.paid_in_full) {
+      payload.paid_total = amount(form.paid_total) ?? null;
+      payload.paid_on = form.paid_on || null;
+    }
   }
   return payload;
 }
@@ -248,12 +260,57 @@ export default function OrderForm({ value, onChange, original = {}, matchMonth =
         >
           {text("estimated_total", { inputMode: "decimal" })}
         </Field>
-        {expected != null && (
+        {expected != null && !value.paid_in_full && (
           <div className="flex items-center justify-between rounded-xl bg-card-2 px-4 py-3 sm:col-span-2">
             <span className="text-sm text-muted">
               {t("pay.estimate")} − {t("pay.advance")}
             </span>
             <span className="text-base font-semibold text-ink">{formatMoney(expected, locale)}</span>
+          </div>
+        )}
+
+        {value.on_bill ? (
+          <p className="rounded-xl bg-card-2 px-4 py-3 text-sm text-muted sm:col-span-2">{t("paidFull.onBill")}</p>
+        ) : (
+          <div className="sm:col-span-2">
+            <label className="flex cursor-pointer items-center justify-between gap-4 rounded-xl bg-sage-soft/60 px-4 py-3">
+              <span>
+                <span className="block text-[15px] font-semibold text-ink">{t("paidFull.label")}</span>
+                <span className="block text-xs text-muted">{t("paidFull.help")}</span>
+              </span>
+              <span className="relative inline-flex shrink-0">
+                <input
+                  type="checkbox"
+                  checked={Boolean(value.paid_in_full)}
+                  onChange={(event) => {
+                    const on = event.target.checked;
+                    onChange("paid_in_full", on);
+                    if (on && !value.paid_total) {
+                      onChange("paid_total", clean(value.estimated_total) || clean(value.advance_amount) || "");
+                    }
+                    if (on && !value.paid_on) onChange("paid_on", value.deliver_date || value.order_date || "");
+                  }}
+                  className="peer sr-only"
+                />
+                <span className="h-7 w-12 rounded-full bg-line transition peer-checked:bg-accent peer-focus-visible:ring-2 peer-focus-visible:ring-accent/40" />
+                <span className="absolute left-1 top-1 h-5 w-5 rounded-full bg-white shadow transition peer-checked:translate-x-5" />
+              </span>
+            </label>
+            {value.paid_in_full && (
+              <div className="mt-3 grid gap-4 sm:grid-cols-2">
+                <Field label={t("paidFull.total")} hint={t("paidFull.totalHelp")}>
+                  {text("paid_total", { inputMode: "decimal" })}
+                </Field>
+                <Field label={t("paidFull.on")}>
+                  <input
+                    type="date"
+                    value={value.paid_on ?? ""}
+                    onChange={(event) => onChange("paid_on", event.target.value)}
+                    className={cx(inputClass, "h-12 md:h-11")}
+                  />
+                </Field>
+              </div>
+            )}
           </div>
         )}
       </Group>

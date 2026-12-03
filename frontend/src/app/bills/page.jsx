@@ -2,12 +2,13 @@
 
 import { useCallback, useMemo, useState } from "react";
 import Link from "next/link";
-import { FilePlus, ReceiptIndianRupee, RefreshCw } from "lucide-react";
+import { CircleCheck, FilePlus, ReceiptIndianRupee, RefreshCw } from "lucide-react";
 import { OrderMiniRow } from "../../components/OrderRows";
 import AppShell, { HeaderIconButton } from "../../components/AppShell";
-import { BillStatus } from "../../components/Bills";
+import { BillStatus, PaidInFullDialog } from "../../components/Bills";
 import {
   Avatar,
+  Button,
   Chip,
   EmptyState,
   ErrorBox,
@@ -58,6 +59,8 @@ export default function BillsPage() {
   const { data: bills, error, loading, reload } = useResource(loader, true, "bills");
   const [filter, setFilter] = useState("toBill");
   const canBill = useCan("makeBills");
+  const canRecordPay = useCan("recordPayments");
+  const [markPaid, setMarkPaid] = useState(null); // order being marked "already paid"
   const { orders } = useOrders();
   const toBill = useMemo(() => suitsToBill(orders || []), [orders]);
   const toBillCount = toBill.noBill.length + toBill.unpaidBill.length;
@@ -129,14 +132,22 @@ export default function BillsPage() {
                   title={t("bills.noBillYet")}
                   help={t("bills.noBillYetHelp")}
                   orders={toBill.noBill}
-                  renderAction={(order) =>
-                    canBill && order.customer_id ? (
-                      <LinkButton href={`/bills/new?customer=${order.customer_id}&orders=${order.id}`} size="sm">
-                        <FilePlus size={16} />
-                        <span className="hidden sm:inline">{t("pay.makeBill")}</span>
-                      </LinkButton>
-                    ) : null
-                  }
+                  renderAction={(order) => (
+                    <span className="flex flex-col gap-1.5 sm:flex-row">
+                      {canRecordPay && (
+                        <Button variant="secondary" size="sm" onClick={() => setMarkPaid(order)}>
+                          <CircleCheck size={16} />
+                          {t("paidFull.short")}
+                        </Button>
+                      )}
+                      {canBill && order.customer_id && (
+                        <LinkButton href={`/bills/new?customer=${order.customer_id}&orders=${order.id}`} size="sm">
+                          <FilePlus size={16} />
+                          {t("pay.makeBill")}
+                        </LinkButton>
+                      )}
+                    </span>
+                  )}
                 />
                 <ToBillList
                   title={t("bills.notPaidYet")}
@@ -188,6 +199,7 @@ export default function BillsPage() {
           )}
         </>
       ) : null}
+      {markPaid && <PaidInFullDialog order={markPaid} onClose={() => setMarkPaid(null)} />}
     </AppShell>
   );
 }

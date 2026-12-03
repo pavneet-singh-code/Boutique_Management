@@ -6,8 +6,9 @@ import { useRouter } from "next/navigation";
 import { CircleCheck, Combine, FilePlus, ReceiptIndianRupee, Send } from "lucide-react";
 import { combineBills } from "../lib/api";
 import { useI18n } from "../lib/i18n";
+import { useCan } from "../lib/roles";
 import { formatMoney, receivedOf } from "../lib/orders";
-import { BillStatus } from "./Bills";
+import { BillStatus, PaidInFullDialog } from "./Bills";
 import { OrderMiniRow } from "./OrderRows";
 import { ConfirmDialog, LinkButton, Button, Notice, cx } from "./ui";
 
@@ -36,8 +37,10 @@ function Group({ title, total, tone = "default", action, children }) {
  * A customer's suits by payment: ready / delivered without a bill, billed but
  * not paid (with "combine into one bill"), still being made, and paid.
  */
-export default function CustomerPayments({ customer, suits, canBill }) {
+export default function CustomerPayments({ customer, suits, canBill, onChanged }) {
   const { t, locale, tError } = useI18n();
+  const canRecordPay = useCan("recordPayments");
+  const [markPaid, setMarkPaid] = useState(null);
   const router = useRouter();
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -65,10 +68,10 @@ export default function CustomerPayments({ customer, suits, canBill }) {
     }
   };
 
-  const suitList = (orders, extra) => (
+  const suitList = (orders, extra, action) => (
     <ul className="divide-y divide-line">
       {orders.map((order) => (
-        <OrderMiniRow key={order.id} order={order} extra={extra?.(order)} />
+        <OrderMiniRow key={order.id} order={order} extra={extra?.(order)} action={action?.(order)} />
       ))}
     </ul>
   );
@@ -140,12 +143,21 @@ export default function CustomerPayments({ customer, suits, canBill }) {
             ) : null
           }
         >
-          {suitList(notBilled, (order) =>
-            order.advance_amount ? (
-              <span className="text-xs text-muted">
-                {t("pay.advance")}: {formatMoney(order.advance_amount, locale)}
-              </span>
-            ) : null
+          {suitList(
+            notBilled,
+            (order) =>
+              order.advance_amount ? (
+                <span className="text-xs text-muted">
+                  {t("pay.advance")}: {formatMoney(order.advance_amount, locale)}
+                </span>
+              ) : null,
+            (order) =>
+              canRecordPay ? (
+                <Button variant="secondary" size="sm" onClick={() => setMarkPaid(order)}>
+                  <CircleCheck size={16} />
+                  {t("paidFull.short")}
+                </Button>
+              ) : null
           )}
         </Group>
       )}
@@ -178,6 +190,16 @@ export default function CustomerPayments({ customer, suits, canBill }) {
             </span>
           ))}
         </Group>
+      )}
+
+      {markPaid && (
+        <PaidInFullDialog
+          order={markPaid}
+          onClose={(saved) => {
+            setMarkPaid(null);
+            if (saved) onChanged?.();
+          }}
+        />
       )}
 
       <ConfirmDialog

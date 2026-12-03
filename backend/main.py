@@ -390,6 +390,7 @@ def bulk_save_orders(
     try:
         for order in orders:
             values = order.model_dump()
+            paid = (values.pop("paid_in_full"), values.pop("paid_total"), values.pop("paid_on"))
             customer = services.resolve_customer(
                 db,
                 customer_id=values.pop("customer_id"),
@@ -397,6 +398,8 @@ def bulk_save_orders(
                 phone=values.get("contact_number"),
             )
             db_order = models.Order(**values, customer_id=customer.id if customer else None)
+            if paid[0]:
+                services.set_paid_in_full(db_order, True, paid[1], paid[2])
             db.add(db_order)
             db.flush()
             activity.log(
@@ -404,6 +407,7 @@ def bulk_save_orders(
                 label=activity.order_label(db_order),
                 source="upload" if db_order.filename else "manual",
                 file=db_order.filename,
+                paid_in_full=db_order.final_total if paid[0] else None,
             )
             saved_orders.append(db_order)
 
@@ -764,14 +768,21 @@ def update_order_field(
             )
 
     new_status = update_data.pop("status", None)
-    before = activity.snapshot(db_order, update_data.keys())
+    paid = update_data.pop("paid_in_full", None)
+    paid_total = update_data.pop("paid_total", None)
+    paid_on = update_data.pop("paid_on", None)
+    tracked = list(update_data.keys()) + (list(services.PAID_FIELDS) if paid is not None else [])
+    before = activity.snapshot(db_order, tracked)
     for key, value in update_data.items():
         setattr(db_order, key, value)
-    if update_data:
+    if paid is not None:
+        services.set_paid_in_full(db_order, paid, paid_total, paid_on)
+    changed = activity.changes(before, activity.snapshot(db_order, tracked))
+    if changed:
         activity.log(
             db, current_user, "order", db_order.id, "updated",
             label=activity.order_label(db_order),
-            changes=activity.changes(before, activity.snapshot(db_order, update_data.keys())),
+            changes=changed,
         )
     if new_status:
         set_stage(db, current_user, db_order, new_status)

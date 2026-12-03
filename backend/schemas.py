@@ -155,6 +155,10 @@ class OrderCreate(BaseModel):
     trial_date: Optional[date] = None
     needs_review: bool = False
     import_notes: Optional[str] = None
+    # Old orders paid without a bill: "already paid in full" (see services.set_paid_in_full).
+    paid_in_full: Optional[bool] = None
+    paid_total: Optional[int] = Field(None, ge=0)
+    paid_on: Optional[date] = None
 
     @model_validator(mode="before")
     @classmethod
@@ -163,7 +167,8 @@ class OrderCreate(BaseModel):
 
 
 # PATCH: only the fields that were sent are changed.
-# The final total and final payment are set through bills, not here.
+# The final total and final payment are set through bills, or with
+# paid_in_full for suits that were paid without a bill.
 class OrderUpdate(BaseModel):
     order_number: Optional[str] = None
     customer_id: Optional[int] = None
@@ -180,6 +185,10 @@ class OrderUpdate(BaseModel):
     status: Optional[Literal["received", "in_work", "ready", "delivered", "cancelled"]] = None
     ok_to_post: Optional[bool] = None
     needs_review: Optional[bool] = None
+    # Old orders paid without a bill: "already paid in full" (see services.set_paid_in_full).
+    paid_in_full: Optional[bool] = None
+    paid_total: Optional[int] = Field(None, ge=0)
+    paid_on: Optional[date] = None
 
     @model_validator(mode="before")
     @classmethod

@@ -913,6 +913,16 @@ const en = {
   "custpay.combineBody": "{bills} become one new bill of {amount}, with the same prices and discounts. The old bills are removed. You can send the new bill straight away.",
   "custpay.combineConfirm": "Combine bills",
   "act.bill.combined": "{actor} combined bill {label} into another bill",
+  "paidFull.label": "Already paid in full",
+  "paidFull.help": "For orders paid without a bill (e.g. older orders). They won't wait for a bill.",
+  "paidFull.total": "Total paid (₹)",
+  "paidFull.totalHelp": "The whole price, including the advance.",
+  "paidFull.on": "Paid on",
+  "paidFull.onBill": "This suit is on a bill: record its payment on the bill.",
+  "paidFull.title": "Mark #{number} as already paid?",
+  "paidFull.bodyAdvance": "The advance of {advance} is counted in the total. No bill is needed.",
+  "paidFull.confirm": "Mark paid",
+  "paidFull.short": "Already paid",
 };
 
 const hi = {
@@ -1805,6 +1815,16 @@ const hi = {
   "custpay.combineBody": "{bills} मिलकर {amount} का एक नया बिल बनेंगे, वही दाम और छूट के साथ। पुराने बिल हट जाएँगे। नया बिल तुरंत भेज सकते हैं।",
   "custpay.combineConfirm": "बिल जोड़ें",
   "act.bill.combined": "{actor} ने बिल {label} को दूसरे बिल में जोड़ा",
+  "paidFull.label": "पूरे पैसे मिल चुके हैं",
+  "paidFull.help": "बिना बिल के पूरे पैसे मिले ऑर्डर (जैसे पुराने ऑर्डर) के लिए। इनका बिल नहीं बनाना पड़ेगा।",
+  "paidFull.total": "कुल मिले पैसे (₹)",
+  "paidFull.totalHelp": "पूरी कीमत, एडवांस मिलाकर।",
+  "paidFull.on": "पैसे मिलने की तारीख",
+  "paidFull.onBill": "यह सूट एक बिल पर है: पैसे बिल पर दर्ज करें।",
+  "paidFull.title": "#{number} के पूरे पैसे मिल चुके हैं?",
+  "paidFull.bodyAdvance": "{advance} का एडवांस कुल में गिना गया है। बिल की ज़रूरत नहीं।",
+  "paidFull.confirm": "पैसे मिल गए",
+  "paidFull.short": "पैसे मिल चुके",
 };
 
 export const dictionaries = { en, hi };

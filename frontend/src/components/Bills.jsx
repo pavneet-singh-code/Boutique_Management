@@ -444,6 +444,63 @@ function Step({ done, icon: Icon, title, children }) {
   );
 }
 
+/** A suit paid without a bill (e.g. an old order): record it as paid in full. */
+export function PaidInFullDialog({ order, onClose }) {
+  const { t, locale, tError } = useI18n();
+  const [total, setTotal] = useState(String(order.estimated_total ?? order.advance_amount ?? ""));
+  const [date, setDate] = useState(toISODate(order.deliver_date) || toISODate(order.order_date) || toISODate(new Date()));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  const save = async () => {
+    const money = amount(total);
+    if (money == null) {
+      setError(t("pay.advanceNeeded"));
+      return;
+    }
+    setBusy(true);
+    setError("");
+    try {
+      await updateOrder(order.id, { paid_in_full: true, paid_total: money, paid_on: date || null });
+      onClose(true);
+    } catch (err) {
+      setError(tError(err));
+      setBusy(false);
+    }
+  };
+
+  const inputClass =
+    "mt-1.5 h-11 w-full rounded-xl border border-line bg-card px-3 text-[16px] outline-none focus:border-accent";
+  return (
+    <ConfirmDialog
+      open
+      tone="primary"
+      title={t("paidFull.title", { number: order.order_number || order.id })}
+      body={
+        order.advance_amount
+          ? t("paidFull.bodyAdvance", { advance: formatMoney(order.advance_amount, locale) })
+          : t("paidFull.help")
+      }
+      confirmLabel={t("paidFull.confirm")}
+      busy={busy}
+      onCancel={() => onClose(false)}
+      onConfirm={save}
+    >
+      <div className="space-y-3">
+        <label className="block">
+          <span className="text-[13px] font-medium text-ink-2">{t("paidFull.total")}</span>
+          <input inputMode="decimal" value={total} onChange={(event) => setTotal(event.target.value)} className={inputClass} />
+        </label>
+        <label className="block">
+          <span className="text-[13px] font-medium text-ink-2">{t("paidFull.on")}</span>
+          <input type="date" value={date} onChange={(event) => setDate(event.target.value)} className={inputClass} />
+        </label>
+        {error && <Notice tone="error">{error}</Notice>}
+      </div>
+    </ConfirmDialog>
+  );
+}
+
 /** Owner: record or change the advance without opening "Edit order". */
 function AdvanceDialog({ order, onClose }) {
   const { t, tError } = useI18n();

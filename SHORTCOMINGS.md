@@ -40,9 +40,9 @@ One line is enough. Screenshots help.
 - [x] **Some photos wouldn't upload** (3 Dec). Photos the browser can't open (often iPhone HEIC photos) are now
   sent to Cloudinary as they are, uploads retry once when the connection drops or the server is waking up, and
   a photo over 10 MB says so instead of a general error.
-- [ ] **Old finished suits with no bill.** Many older orders were fully paid at the time (the advance was the whole
-  amount) but have no bill, so they show under Bills → To bill. Each needs a bill (final price = what was paid)
-  marked paid. A one-tap "already paid in full" for these could come next.
+- [x] **Old finished suits with no bill** (3 Dec). Uploading or adding an order has an **"Already paid in full"**
+  switch (total paid + date), so no bill is needed. Orders already saved get an **"Already paid"** button under
+  Bills → To bill and on the customer's Payments view.
 
 ### Payments and bills on the order page (suggestions, 2 Dec)
 - [x] **Owner buttons right under the payment steps on the order page.** *(built 3 Dec)*

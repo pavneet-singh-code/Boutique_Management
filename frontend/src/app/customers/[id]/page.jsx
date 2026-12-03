@@ -227,7 +227,7 @@ export default function CustomerPage() {
             }
           />
           {view === "payment" && seeMoney ? (
-            <CustomerPayments customer={customer} suits={suits} canBill={canBill} />
+            <CustomerPayments customer={customer} suits={suits} canBill={canBill} onChanged={reload} />
           ) : (
           <>
           <div className="no-scrollbar flex gap-2 overflow-x-auto px-4 pb-3 md:px-0">

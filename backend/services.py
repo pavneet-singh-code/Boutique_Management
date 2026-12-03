@@ -180,6 +180,30 @@ def mark_bill_paid(bill: models.Bill, paid_on: date):
     bill.paid_on = paid_on
 
 
+PAID_FIELDS = ("final_total", "final_payment_amount", "final_payment_date")
+
+
+def set_paid_in_full(order: models.Order, paid: bool, total=None, paid_on=None):
+    """For suits paid without a bill (e.g. old orders): records the full
+    price and the rest of the money as received, so they count as paid.
+    `paid=False` undoes it. Suits on a bill are paid through their bill."""
+    if order.bill_id:
+        if paid or order.final_payment_date:
+            conflict("order_already_billed", "This suit is on a bill: record the payment on the bill.")
+        return
+    if not paid:
+        for field in PAID_FIELDS:
+            setattr(order, field, None)
+        return
+    advance = order.advance_amount or 0
+    if total is None:
+        total = order.estimated_total or advance
+    total = max(total, advance)
+    order.final_total = total
+    order.final_payment_amount = total - advance
+    order.final_payment_date = paid_on or order.deliver_date or order.order_date or date.today()
+
+
 def mark_bill_unpaid(bill: models.Bill):
     for order in bill.orders:
         order.final_payment_amount = None
