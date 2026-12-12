@@ -147,13 +147,15 @@ Unit = Literal["in", "cm"]
 class ExtraMeasurement(BaseModel):
     label: str = Field(max_length=60)
     value: str = Field(max_length=20)
+    unit: Optional[Unit] = None
 
 
 class OrderItemIn(BaseModel):
     id: Optional[int] = None  # an existing part of this order
     part: str = Field(min_length=1, max_length=40)
-    unit: Unit = "in"
+    unit: Unit = "in"  # for measurements without their own unit below
     values: Dict[str, Optional[str]] = {}
+    units: Dict[str, Unit] = {}  # each measurement's unit: {"length": "in", "chest": "cm"}
     extras: List[ExtraMeasurement] = []
     note: Optional[str] = Field(None, max_length=500)
     # The saved measurement set it was filled from (when picked from the customer's history).
@@ -169,6 +171,7 @@ class OrderItemOut(BaseModel):
     position: int = 0
     unit: str = "in"
     values: Dict[str, str] = {}
+    units: Dict[str, str] = {}
     extras: List[ExtraMeasurement] = []
     note: Optional[str] = None
     from_measurement_id: Optional[int] = None
@@ -180,6 +183,7 @@ class MeasurementIn(BaseModel):
     part: str = Field(min_length=1, max_length=40)
     unit: Unit = "in"
     values: Dict[str, Optional[str]] = {}
+    units: Dict[str, Unit] = {}
     extras: List[ExtraMeasurement] = []
     note: Optional[str] = Field(None, max_length=500)
     taken_on: Optional[date] = None
@@ -193,6 +197,7 @@ class MeasurementOut(BaseModel):
     part: str
     unit: str = "in"
     values: Dict[str, str] = {}
+    units: Dict[str, str] = {}
     extras: List[ExtraMeasurement] = []
     note: Optional[str] = None
     taken_on: date

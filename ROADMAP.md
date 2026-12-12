@@ -647,23 +647,27 @@ measurements. So an order is split into **parts** (कपड़े), and every p
 
 **1. Parts and their measurements** — always in both languages, side by side: `Length / लंबाई: ____`
 
+Every garment is its own part, each with its own picture and colour, even when two share the same
+measurements (a kameez is never confused with a kurti). Inch or cm is chosen **per measurement** (inch by default).
+
 | Part | Measurements |
 |---|---|
-| Suit / Kameez / Kurti — सूट / कमीज़ / कुर्ती | Length / लंबाई · Chest / छाती · Waist / कमर · Hip / हिप · Shoulder / कंधा · Sleeve length / बाजू लंबाई · Sleeve round / बाजू गोलाई · Armhole / आर्महोल · Neck front / गला आगे · Neck back / गला पीछे |
-| Salwar / Patiala — सलवार / पटियाला | Length / लंबाई · Hip / हिप · Mohri / मोहरी |
+| Suit — सूट · Kameez — कमीज़ · Kurti — कुर्ती (each separate) | Length / लंबाई · Chest / छाती · Waist / कमर · Hip / हिप · Shoulder / कंधा · Sleeve length / बाजू लंबाई · Sleeve round / बाजू गोलाई · Armhole / आर्महोल · Neck front / गला आगे · Neck back / गला पीछे |
+| Salwar — सलवार · Patiala salwar — पटियाला सलवार (each separate) | Length / लंबाई · Hip / हिप · Mohri / मोहरी |
 | Farshi salwar — फ़र्शी सलवार | Length / लंबाई · Hip / हिप · Mohri / मोहरी · Flare / घेर |
 | Churidar — चूड़ीदार | Length / लंबाई · Hip / हिप · Thigh / जांघ · Knee / घुटना · Calf / पिंडली · Mohri / मोहरी |
-| Pant / Palazzo — पैंट / प्लाज़ो | Length / लंबाई · Waist / कमर · Hip / हिप · Thigh / जांघ · Knee / घुटना · Mohri / मोहरी |
+| Pant — पैंट | Length / लंबाई · Waist / कमर · Hip / हिप · Thigh / जांघ · Knee / घुटना · Mohri / मोहरी |
+| Palazzo — प्लाज़ो | Length / लंबाई · Waist / कमर · Hip / हिप · Mohri / मोहरी |
 | Lehenga — लहंगा | Length / लंबाई · Waist / कमर · Hip / हिप · Flare / घेर |
-| Blouse / Choli — ब्लाउज़ / चोली | Length / लंबाई · Chest / छाती · Upper chest / ऊपरी छाती · Under bust / नीचे छाती · Waist / कमर · Shoulder / कंधा · Sleeve length / बाजू लंबाई · Sleeve round / बाजू गोलाई · Armhole / आर्महोल · Neck front / गला आगे · Neck back / गला पीछे |
-| Anarkali / Gown — अनारकली / गाउन | Length / लंबाई · Chest / छाती · Waist / कमर · Hip / हिप · Shoulder / कंधा · Sleeve length / बाजू लंबाई · Armhole / आर्महोल · Neck / गला · Flare / घेर |
-| Sharara / Gharara — शरारा / गरारा | Length / लंबाई · Waist / कमर · Hip / हिप · Knee / घुटना · Flare / घेर |
+| Blouse — ब्लाउज़ · Choli — चोली (each separate) | Length / लंबाई · Chest / छाती · Upper chest / ऊपरी छाती · Under bust / नीचे छाती · Waist / कमर · Shoulder / कंधा · Sleeve length / बाजू लंबाई · Sleeve round / बाजू गोलाई · Armhole / आर्महोल · Neck front / गला आगे · Neck back / गला पीछे |
+| Anarkali — अनारकली · Gown — गाउन (each separate) | Length / लंबाई · Chest / छाती · Waist / कमर · Hip / हिप · Shoulder / कंधा · Sleeve length / बाजू लंबाई · Armhole / आर्महोल · Neck / गला · Flare / घेर |
+| Sharara — शरारा · Gharara — गरारा (each separate) | Length / लंबाई · Waist / कमर · Hip / हिप · Knee / घुटना · Flare / घेर |
 | Dupatta — दुपट्टा | (no measurements, just a note) |
 | Other — दूसरा | add your own measurements |
 
 - Every measurement is optional; values like `36½` are fine; an extra measurement can be added to any card.
 - Each card also has a note (e.g. "deep back neck, dori at the back").
-- **Later:** the owner can add a part or change its list in Settings, without a code change.
+- The owner can add a part, or a measurement to any part, in **Settings → Dress parts**.
 
 **2. Where the parts show up**
 - **Add order / upload review / Edit order:** "Add part" (Suit, Salwar, Lehenga…). Picking a part fills its

@@ -37,22 +37,32 @@ MEASUREMENTS = {
 
 TOP = ["length", "chest", "waist", "hip", "shoulder", "sleeve_length", "sleeve_round", "armhole", "neck_front", "neck_back"]
 
-# key, English, Hindi, measurements
+BLOUSE = [
+    "length", "chest", "upper_chest", "under_bust", "waist", "shoulder",
+    "sleeve_length", "sleeve_round", "armhole", "neck_front", "neck_back",
+]
+FLARED = ["length", "chest", "waist", "hip", "shoulder", "sleeve_length", "armhole", "neck", "flare"]
+
+# key, English, Hindi, measurements. Every garment is its own part (even when
+# the measurements are the same), so nobody mixes up a kameez and a kurti.
+# Keys never change: orders keep pointing at them.
 BUILT_IN = [
-    ("suit", "Suit / Kameez / Kurti", "सूट / कमीज़ / कुर्ती", TOP),
-    ("salwar", "Salwar / Patiala", "सलवार / पटियाला", ["length", "hip", "mohri"]),
+    ("suit", "Suit", "सूट", TOP),
+    ("kameez", "Kameez", "कमीज़", TOP),
+    ("kurti", "Kurti", "कुर्ती", TOP),
+    ("salwar", "Salwar", "सलवार", ["length", "hip", "mohri"]),
+    ("patiala", "Patiala salwar", "पटियाला सलवार", ["length", "hip", "mohri"]),
     ("farshi_salwar", "Farshi salwar", "फ़र्शी सलवार", ["length", "hip", "mohri", "flare"]),
     ("churidar", "Churidar", "चूड़ीदार", ["length", "hip", "thigh", "knee", "calf", "mohri"]),
-    ("pant", "Pant / Palazzo", "पैंट / प्लाज़ो", ["length", "waist", "hip", "thigh", "knee", "mohri"]),
+    ("pant", "Pant", "पैंट", ["length", "waist", "hip", "thigh", "knee", "mohri"]),
+    ("palazzo", "Palazzo", "प्लाज़ो", ["length", "waist", "hip", "mohri"]),
     ("lehenga", "Lehenga", "लहंगा", ["length", "waist", "hip", "flare"]),
-    ("blouse", "Blouse / Choli", "ब्लाउज़ / चोली", [
-        "length", "chest", "upper_chest", "under_bust", "waist", "shoulder",
-        "sleeve_length", "sleeve_round", "armhole", "neck_front", "neck_back",
-    ]),
-    ("anarkali", "Anarkali / Gown", "अनारकली / गाउन", [
-        "length", "chest", "waist", "hip", "shoulder", "sleeve_length", "armhole", "neck", "flare",
-    ]),
-    ("sharara", "Sharara / Gharara", "शरारा / गरारा", ["length", "waist", "hip", "knee", "flare"]),
+    ("blouse", "Blouse", "ब्लाउज़", BLOUSE),
+    ("choli", "Choli", "चोली", BLOUSE),
+    ("anarkali", "Anarkali", "अनारकली", FLARED),
+    ("gown", "Gown", "गाउन", FLARED),
+    ("sharara", "Sharara", "शरारा", ["length", "waist", "hip", "knee", "flare"]),
+    ("gharara", "Gharara", "गरारा", ["length", "waist", "hip", "knee", "flare"]),
     ("dupatta", "Dupatta", "दुपट्टा", []),
     ("other", "Other", "दूसरा", []),
 ]
@@ -99,6 +109,28 @@ def part_keys(db):
     return {part["key"] for part in catalog(db)["parts"]}
 
 
+def unit_of(value):
+    return value if value in UNITS else "in"
+
+
+def pack(values, units):
+    """How a measurement set is stored: {"length": {"v": "40", "u": "in"}}."""
+    return {key: {"v": value, "u": unit_of(units.get(key))} for key, value in values.items()}
+
+
+def unpack(raw, default="in"):
+    """Stored set -> (values, units). Older sets were {"length": "40"} with one unit for all."""
+    values, units = {}, {}
+    for key, entry in (raw or {}).items():
+        if isinstance(entry, dict):
+            values[key] = str(entry.get("v", ""))
+            units[key] = unit_of(entry.get("u") or default)
+        else:
+            values[key] = str(entry)
+            units[key] = unit_of(default)
+    return values, units
+
+
 def clean_values(values):
     """{"length": "40½"} - text, trimmed, empty ones dropped, at most 60 of them."""
     cleaned = {}
@@ -119,5 +151,5 @@ def clean_extras(extras):
         label = str(extra.get("label") or "").strip()[:60]
         value = str(extra.get("value") or "").strip()[:20]
         if label and value:
-            cleaned.append({"label": label, "value": value})
+            cleaned.append({"label": label, "value": value, "unit": unit_of(extra.get("unit"))})
     return cleaned[:20]

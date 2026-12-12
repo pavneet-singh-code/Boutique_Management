@@ -270,3 +270,32 @@ html[lang="hi"] [class*="tracking-"] {
     animation: none;
   }
 }
+
+/* Dress part pictures sway a little, like cloth on a hanger. */
+@keyframes part-sway {
+  0%,
+  100% {
+    transform: rotate(-2.2deg);
+  }
+  50% {
+    transform: rotate(2.2deg);
+  }
+}
+.part-sway,
+.part-sway-hover {
+  transform-origin: 50px 8px;
+}
+.part-sway {
+  animation: part-sway 4.5s ease-in-out infinite;
+}
+.group:hover .part-sway-hover,
+.group:focus-visible .part-sway-hover {
+  animation: part-sway 1.6s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .part-sway,
+  .group:hover .part-sway-hover,
+  .group:focus-visible .part-sway-hover {
+    animation: none;
+  }
+}

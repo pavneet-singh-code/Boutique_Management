@@ -34,8 +34,18 @@ def _dump(value):
     return json.dumps(value, ensure_ascii=False) if value else None
 
 
-def _same(a_unit, a_values, a_extras, b_unit, b_values, b_extras):
-    return a_unit == b_unit and a_values == b_values and a_extras == b_extras
+def read_input(data):
+    """Cleaned (values, units, extras) from a card. Each measurement has its own
+    unit; `data.unit` is used for any sent without one (older app versions)."""
+    values = parts.clean_values(data.values)
+    units = {key: parts.unit_of(data.units.get(key) or data.unit) for key in values}
+    extras = parts.clean_extras([{**e.model_dump(), "unit": e.unit or data.unit} for e in data.extras])
+    return values, units, extras
+
+
+def _same(stored, values, units, extras):
+    """Is this stored set (order part or customer set) the same as these measurements?"""
+    return stored.values == values and stored.units == units and stored.extras == extras
 
 
 def latest_measurement(db: Session, customer_id, part):
@@ -47,17 +57,17 @@ def latest_measurement(db: Session, customer_id, part):
     )
 
 
-def remember(db: Session, user, customer_id, part, unit, values, extras, note, order=None):
+def remember(db: Session, user, customer_id, part, values, units, extras, note, order=None):
     """Saves these measurements as the customer's newest set for this part,
     unless they are the same as her newest set already. Returns that set."""
     latest = latest_measurement(db, customer_id, part)
-    if latest and _same(latest.unit, latest.values, latest.extras, unit, values, extras):
+    if latest and _same(latest, values, units, extras):
         return latest
     measurement = models.CustomerMeasurement(
         customer_id=customer_id,
         part=part,
-        unit=unit,
-        values_json=_dump(values),
+        unit="in",
+        values_json=_dump(parts.pack(values, units)),
         extras_json=_dump(extras),
         note=note,
         taken_on=today_ist(),
@@ -84,7 +94,7 @@ def save_items(db: Session, user, order: models.Order, items: List[schemas.Order
     if wanted_ids - set(existing):
         raise HTTPException(status_code=422, detail="One of the parts doesn't belong to this order.")
 
-    before = [(i.part, i.unit, i.values, i.extras, i.note) for i in order.items]
+    before = [(i.part, i.values, i.units, i.extras, i.note) for i in order.items]
 
     for item_id, item in existing.items():
         if item_id not in wanted_ids:
@@ -96,22 +106,19 @@ def save_items(db: Session, user, order: models.Order, items: List[schemas.Order
             db.delete(item)
 
     for position, data in enumerate(items, start=1):
-        values = parts.clean_values(data.values)
-        extras = parts.clean_extras([e.model_dump() for e in data.extras])
+        values, units, extras = read_input(data)
         note = (data.note or "").strip() or None
         row = existing.get(data.id) if data.id else None
         # Unchanged measurements (e.g. editing an old order's dates) are not
         # remembered again, so they don't replace the customer's newer ones.
-        changed = row is None or row.part != data.part or not _same(
-            row.unit, row.values, row.extras, data.unit, values, extras
-        )
+        changed = row is None or row.part != data.part or not _same(row, values, units, extras)
         if row is None:
             row = models.OrderItem(part=data.part)
             order.items.append(row)
         row.part = data.part
-        row.unit = data.unit
+        row.unit = "in"
         row.position = position
-        row.values_json = _dump(values)
+        row.values_json = _dump(parts.pack(values, units))
         row.extras_json = _dump(extras)
         row.note = note
         if not changed:
@@ -120,7 +127,7 @@ def save_items(db: Session, user, order: models.Order, items: List[schemas.Order
 
         source = None
         if order.customer_id and (values or extras):
-            source = remember(db, user, order.customer_id, data.part, data.unit, values, extras, note, order)
+            source = remember(db, user, order.customer_id, data.part, values, units, extras, note, order)
         elif data.from_measurement_id and order.customer_id:
             source = db.get(models.CustomerMeasurement, data.from_measurement_id)
             if source and (source.customer_id != order.customer_id or source.part != data.part):
@@ -128,7 +135,7 @@ def save_items(db: Session, user, order: models.Order, items: List[schemas.Order
         row.from_measurement_id = source.id if source else None
 
     db.flush()
-    after = [(i.part, i.unit, i.values, i.extras, i.note) for i in order.items]
+    after = [(i.part, i.values, i.units, i.extras, i.note) for i in order.items]
     if before != after:
         activity.log(
             db, user, "order", order.id, "parts_updated",
@@ -205,15 +212,14 @@ def take_measurements(
     customer = _customer_or_404(db, customer_id)
     if data.part not in parts.part_keys(db):
         raise HTTPException(status_code=422, detail=f"Unknown dress part: {data.part}")
-    values = parts.clean_values(data.values)
-    extras = parts.clean_extras([e.model_dump() for e in data.extras])
+    values, units, extras = read_input(data)
     if not values and not extras:
         raise HTTPException(status_code=422, detail="Enter at least one measurement.")
     measurement = models.CustomerMeasurement(
         customer_id=customer.id,
         part=data.part,
-        unit=data.unit,
-        values_json=_dump(values),
+        unit="in",
+        values_json=_dump(parts.pack(values, units)),
         extras_json=_dump(extras),
         note=(data.note or "").strip() or None,
         taken_on=data.taken_on or today_ist(),

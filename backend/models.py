@@ -418,6 +418,12 @@ def _json(text, default):
         return default
 
 
+def _unpack(text, unit):
+    import parts  # here: parts.py imports models lazily too
+
+    return parts.unpack(_json(text, {}), unit or "in")
+
+
 class OrderItem(Base):
     """One part of an order (suit, farshi salwar, lehenga…) with its own
     measurements. The order keeps this copy even if the customer is measured
@@ -442,13 +448,19 @@ class OrderItem(Base):
     order = relationship("Order", back_populates="items")
     from_measurement = relationship("CustomerMeasurement", foreign_keys=[from_measurement_id])
 
+    # Every measurement has its own unit (inch or cm). Older sets had one
+    # unit for all, in the `unit` column; that is used where none is stored.
     @property
     def values(self):
-        return _json(self.values_json, {})
+        return _unpack(self.values_json, self.unit)[0]
+
+    @property
+    def units(self):
+        return _unpack(self.values_json, self.unit)[1]
 
     @property
     def extras(self):
-        return _json(self.extras_json, [])
+        return [{**extra, "unit": extra.get("unit") or self.unit or "in"} for extra in _json(self.extras_json, [])]
 
     @property
     def measured_on(self):
@@ -478,13 +490,19 @@ class CustomerMeasurement(Base):
     customer = relationship("Customer", back_populates="measurements")
     taker = relationship("Employee")
 
+    # Every measurement has its own unit (inch or cm). Older sets had one
+    # unit for all, in the `unit` column; that is used where none is stored.
     @property
     def values(self):
-        return _json(self.values_json, {})
+        return _unpack(self.values_json, self.unit)[0]
+
+    @property
+    def units(self):
+        return _unpack(self.values_json, self.unit)[1]
 
     @property
     def extras(self):
-        return _json(self.extras_json, [])
+        return [{**extra, "unit": extra.get("unit") or self.unit or "in"} for extra in _json(self.extras_json, [])]
 
     @property
     def taken_by_name(self):

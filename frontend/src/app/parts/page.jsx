@@ -5,6 +5,7 @@ import { LoaderCircle, Plus, Ruler, Trash2, X } from "lucide-react";
 import AppShell from "../../components/AppShell";
 import { Button, Card, ConfirmDialog, ErrorBox, Notice, PageHeading, SectionTitle, Spinner, cx } from "../../components/ui";
 import { bilingual, partName } from "../../components/Parts";
+import PartArt from "../../components/PartArt";
 import { getParts, saveParts } from "../../lib/api";
 import { useI18n } from "../../lib/i18n";
 import { useResource } from "../../lib/useResource";
@@ -326,11 +327,14 @@ export default function PartsSettingsPage() {
                 {catalog.parts
                   .filter((part) => part.builtin)
                   .map((part) => (
-                    <div key={part.key} className="px-4 py-3">
-                      <p className="text-[14px] font-semibold text-ink">{partName(part, locale)}</p>
-                      <p className="text-sm text-muted">
-                        {part.fields.length ? part.fields.map(bilingual).join(", ") : t("partsSet.noMeasurements")}
-                      </p>
+                    <div key={part.key} className="group flex items-start gap-3 px-4 py-3">
+                      <PartArt part={part.key} className="h-12 w-10 shrink-0" />
+                      <div className="min-w-0">
+                        <p className="text-[14px] font-semibold text-ink">{partName(part, locale)}</p>
+                        <p className="text-sm text-muted">
+                          {part.fields.length ? part.fields.map(bilingual).join(", ") : t("partsSet.noMeasurements")}
+                        </p>
+                      </div>
                     </div>
                   ))}
               </Card>

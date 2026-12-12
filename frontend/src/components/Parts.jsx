@@ -1,12 +1,13 @@
 "use client";
 
 import { useCallback, useState } from "react";
-import { Check, History, LoaderCircle, Pencil, Plus, Ruler, Trash2, X } from "lucide-react";
+import { Check, History, LoaderCircle, Pencil, Plus, Trash2, X } from "lucide-react";
 import { deleteMeasurements, getCustomerMeasurements, getParts, updateOrder } from "../lib/api";
 import { useI18n } from "../lib/i18n";
 import { formatDate } from "../lib/orders";
 import { useResource } from "../lib/useResource";
 import { Button, ConfirmDialog, SectionTitle, cx } from "./ui";
+import PartArt from "./PartArt";
 
 /*
  * Dress parts (suit, salwar, lehenga…) and their measurements.
@@ -47,9 +48,9 @@ export function itemsToForm(items = []) {
     uid: `item-${item.id}`,
     id: item.id,
     part: item.part,
-    unit: item.unit || "in",
     values: { ...(item.values || {}) },
-    extras: (item.extras || []).map((extra) => ({ ...extra })),
+    units: { ...(item.units || {}) }, // each measurement's own unit: { chest: "cm" }
+    extras: (item.extras || []).map((extra) => ({ ...extra, unit: extra.unit || "in" })),
     note: item.note || "",
     from_measurement_id: item.from_measurement_id ?? null,
     from: item.measured_on ? { taken_on: item.measured_on } : null,
@@ -58,30 +59,34 @@ export function itemsToForm(items = []) {
 
 /** Editable form values → what the API takes. */
 export function itemsToPayload(items = []) {
-  return items.map((item) => ({
+  return items.map((item) => {
+    const values = Object.fromEntries(
+      Object.entries(item.values).map(([key, value]) => [key, String(value ?? "").trim()]).filter(([, v]) => v)
+    );
+    return {
     id: item.id ?? null,
     part: item.part,
-    unit: item.unit,
-    values: Object.fromEntries(
-      Object.entries(item.values).map(([key, value]) => [key, String(value ?? "").trim()]).filter(([, v]) => v)
-    ),
+    unit: "in",
+    values,
+    units: Object.fromEntries(Object.keys(values).map((key) => [key, item.units[key] || "in"])),
     extras: item.extras
-      .map((extra) => ({ label: extra.label.trim(), value: String(extra.value ?? "").trim() }))
+      .map((extra) => ({ label: extra.label.trim(), value: String(extra.value ?? "").trim(), unit: extra.unit || "in" }))
       .filter((extra) => extra.label && extra.value),
     note: item.note.trim() || null,
     from_measurement_id: item.from_measurement_id ?? null,
-  }));
+    };
+  });
 }
 
 /** A new card for this part, filled from the customer's last measurements for it. */
 function newItem(part, last) {
-  if (!last) return { uid: uid(), part, unit: "in", values: {}, extras: [], note: "", from_measurement_id: null, from: null };
+  if (!last) return { uid: uid(), part, values: {}, units: {}, extras: [], note: "", from_measurement_id: null, from: null };
   return {
     uid: uid(),
     part,
-    unit: last.unit,
     values: { ...last.values },
-    extras: last.extras.map((extra) => ({ ...extra })),
+    units: { ...(last.units || {}) },
+    extras: last.extras.map((extra) => ({ ...extra, unit: extra.unit || "in" })),
     note: "",
     from_measurement_id: last.id,
     from: last,
@@ -120,19 +125,24 @@ function FromLine({ from, onClear }) {
 const input =
   "mt-1 h-11 w-full rounded-xl border border-line bg-card px-3 text-[16px] text-ink outline-none transition focus:border-accent focus:ring-2 focus:ring-accent/15 md:text-sm";
 
-function UnitToggle({ value, onChange }) {
+/** Inch or cm, for one measurement (inch unless changed). */
+function UnitSwitch({ value = "in", onChange, label }) {
   const { t } = useI18n();
   return (
-    <div className="inline-flex rounded-full bg-card-2 p-0.5 text-[13px]">
+    <div role="group" aria-label={label} className="mt-1 flex h-11 shrink-0 rounded-xl bg-card-2 p-0.5 text-[12px]">
       {["in", "cm"].map((unit) => (
         <button
           key={unit}
           type="button"
           aria-pressed={value === unit}
+          title={t(`parts.unit.${unit}`)}
           onClick={() => onChange(unit)}
-          className={cx("h-8 rounded-full px-3 transition", value === unit ? "bg-card font-semibold text-ink shadow-sm" : "text-muted")}
+          className={cx(
+            "min-w-[2.1rem] rounded-[0.6rem] px-1.5 transition",
+            value === unit ? "bg-card font-semibold text-ink shadow-sm" : "text-muted"
+          )}
         >
-          {t(`parts.unit.${unit}`)}
+          {t(`parts.unitShort.${unit}`)}
         </button>
       ))}
     </div>
@@ -150,9 +160,8 @@ function PartCard({ item, part, last, onChange, onRemove }) {
   return (
     <div className="rounded-2xl border border-line bg-card p-4">
       <div className="flex flex-wrap items-center gap-2">
-        <Ruler size={17} className="text-accent-ink" />
-        <p className="flex-1 text-[15px] font-semibold text-ink">{partName(part, locale)}</p>
-        {part.fields.length > 0 && <UnitToggle value={item.unit} onChange={(unit) => set({ unit })} />}
+        <PartArt part={item.part} animate className="h-14 w-12 shrink-0" />
+        <p className="flex-1 text-[16px] font-semibold text-ink">{partName(part, locale)}</p>
         <button
           type="button"
           onClick={onRemove}
@@ -168,7 +177,7 @@ function PartCard({ item, part, last, onChange, onRemove }) {
         <div className="mt-3">
           <FromLine
             from={item.from}
-            onClear={() => set({ values: {}, extras: [], from: null, from_measurement_id: null })}
+            onClear={() => set({ values: {}, units: {}, extras: [], from: null, from_measurement_id: null })}
           />
         </div>
       )}
@@ -177,7 +186,7 @@ function PartCard({ item, part, last, onChange, onRemove }) {
           type="button"
           onClick={() => {
             const filled = newItem(item.part, last);
-            set({ unit: filled.unit, values: filled.values, extras: filled.extras, from: last, from_measurement_id: last.id });
+            set({ units: filled.units, values: filled.values, extras: filled.extras, from: last, from_measurement_id: last.id });
           }}
           className="mt-3 flex items-center gap-1.5 text-[13px] font-medium text-accent-ink"
         >
@@ -189,17 +198,25 @@ function PartCard({ item, part, last, onChange, onRemove }) {
       {part.fields.length > 0 && (
         <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-3 sm:grid-cols-3">
           {part.fields.map((field) => (
-            <label key={field.key} className="block min-w-0">
-              <span className="block truncate text-[12.5px] font-medium text-ink-2" title={bilingual(field)}>
+            <div key={field.key} className="min-w-0">
+              <label htmlFor={`${item.uid}-${field.key}`} className="block truncate text-[12.5px] font-medium text-ink-2" title={bilingual(field)}>
                 {bilingual(field)}
-              </span>
-              <input
-                inputMode="decimal"
-                value={item.values[field.key] ?? ""}
-                onChange={(event) => setValue(field.key, event.target.value)}
-                className={input}
-              />
-            </label>
+              </label>
+              <div className="flex gap-1.5">
+                <input
+                  id={`${item.uid}-${field.key}`}
+                  inputMode="decimal"
+                  value={item.values[field.key] ?? ""}
+                  onChange={(event) => setValue(field.key, event.target.value)}
+                  className={cx(input, "min-w-0")}
+                />
+                <UnitSwitch
+                  label={bilingual(field)}
+                  value={item.units[field.key]}
+                  onChange={(unit) => set({ units: { ...item.units, [field.key]: unit } })}
+                />
+              </div>
+            </div>
           ))}
         </div>
       )}
@@ -217,15 +234,19 @@ function PartCard({ item, part, last, onChange, onRemove }) {
                   className={input}
                 />
               </label>
-              <label className="block min-w-0 flex-1">
+              <div className="min-w-0 flex-1">
                 <span className="text-[12.5px] font-medium text-ink-2">{t("parts.value")}</span>
-                <input
-                  inputMode="decimal"
-                  value={extra.value}
-                  onChange={(event) => setExtra(index, { value: event.target.value })}
-                  className={input}
-                />
-              </label>
+                <div className="flex gap-1.5">
+                  <input
+                    inputMode="decimal"
+                    value={extra.value}
+                    onChange={(event) => setExtra(index, { value: event.target.value })}
+                    aria-label={t("parts.value")}
+                    className={cx(input, "min-w-0")}
+                  />
+                  <UnitSwitch label={extra.label} value={extra.unit} onChange={(unit) => setExtra(index, { unit })} />
+                </div>
+              </div>
               <button
                 type="button"
                 onClick={() => set({ extras: item.extras.filter((_, i) => i !== index) })}
@@ -242,7 +263,7 @@ function PartCard({ item, part, last, onChange, onRemove }) {
       <div className="mt-3 flex flex-wrap items-end gap-3">
         <button
           type="button"
-          onClick={() => set({ extras: [...item.extras, { label: "", value: "" }] })}
+          onClick={() => set({ extras: [...item.extras, { label: "", value: "", unit: "in" }] })}
           className="flex h-9 items-center gap-1.5 rounded-full bg-card-2 px-3 text-[13px] font-medium text-ink-2"
         >
           <Plus size={14} />
@@ -306,24 +327,29 @@ export function PartsEditor({ items, onChange, customerId }) {
       {picking ? (
         <div className="rounded-2xl bg-card-2 p-3">
           <p className="mb-2 text-[13px] font-medium text-ink-2">{t("parts.whichPart")}</p>
-          <div className="flex flex-wrap gap-2">
+          <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-6">
             {catalog.parts.map((part) => (
               <button
                 key={part.key}
                 type="button"
                 onClick={() => add(part.key)}
-                className="flex h-9 items-center gap-1.5 rounded-full bg-card px-3.5 text-sm text-ink transition hover:bg-accent-soft"
+                className="group relative flex flex-col items-center gap-1 rounded-2xl bg-card px-1.5 pb-2 pt-2.5 text-center text-[13px] font-medium leading-tight text-ink transition hover:bg-accent-soft focus-visible:outline-2 focus-visible:outline-accent"
               >
+                <PartArt part={part.key} className="h-16 w-14" />
                 {partName(part, locale)}
-                {lastFor(part.key) && <History size={13} className="text-teal-ink" aria-label={t("parts.hasOld")} />}
+                {lastFor(part.key) && (
+                  <span className="absolute right-1.5 top-1.5 text-teal-ink" title={t("parts.hasOld")}>
+                    <History size={14} aria-label={t("parts.hasOld")} />
+                  </span>
+                )}
               </button>
             ))}
-            {items.length > 0 && (
-              <button type="button" onClick={() => setPicking(false)} className="h-9 px-3 text-sm text-muted">
-                {t("common.cancel")}
-              </button>
-            )}
           </div>
+          {items.length > 0 && (
+            <button type="button" onClick={() => setPicking(false)} className="mt-2 h-9 px-1 text-sm text-muted">
+              {t("common.cancel")}
+            </button>
+          )}
           {sets.length > 0 && <p className="mt-2 text-xs text-muted">{t("parts.oldHelp")}</p>}
         </div>
       ) : (
@@ -337,23 +363,27 @@ export function PartsEditor({ items, onChange, customerId }) {
 }
 
 /** One measurement set, read-only: "Length / लंबाई  40 in". */
-export function MeasurementList({ part, unit, values = {}, extras = [], className }) {
+export function MeasurementList({ part, unit, units = {}, values = {}, extras = [], className }) {
   const { t } = useI18n();
   const known = new Set(part.fields.map((field) => field.key));
+  const unitFor = (key) => units[key] || unit || "in";
   const rows = [
-    ...part.fields.filter((field) => values[field.key]).map((field) => [field.key, bilingual(field), values[field.key]]),
-    ...Object.entries(values).filter(([key]) => !known.has(key)).map(([key, value]) => [key, key, value]),
-    ...extras.map((extra, index) => [`x${index}`, extra.label, extra.value]),
+    ...part.fields
+      .filter((field) => values[field.key])
+      .map((field) => [field.key, bilingual(field), values[field.key], unitFor(field.key)]),
+    ...Object.entries(values)
+      .filter(([key]) => !known.has(key))
+      .map(([key, value]) => [key, key, value, unitFor(key)]),
+    ...extras.map((extra, index) => [`x${index}`, extra.label, extra.value, extra.unit || unit || "in"]),
   ];
   if (rows.length === 0) return <p className={cx("text-sm text-muted", className)}>{t("parts.noMeasurements")}</p>;
-  const unitLabel = t(`parts.unitShort.${unit || "in"}`);
   return (
     <dl className={cx("grid grid-cols-1 gap-x-6 sm:grid-cols-2", className)}>
-      {rows.map(([key, label, value]) => (
+      {rows.map(([key, label, value, rowUnit]) => (
         <div key={key} className="flex items-baseline justify-between gap-3 border-b border-dashed border-line py-1.5">
           <dt className="min-w-0 text-[13.5px] text-ink-2">{label}</dt>
           <dd className="shrink-0 text-[15px] font-semibold tabular-nums text-ink">
-            {value} <span className="text-xs font-normal text-muted">{unitLabel}</span>
+            {value} <span className="text-xs font-normal text-muted">{t(`parts.unitShort.${rowUnit}`)}</span>
           </dd>
         </div>
       ))}
@@ -374,11 +404,11 @@ export function PartsView({ items, onlyId = null, className }) {
         return (
           <div key={item.id} className="rounded-xl bg-card-2 px-3 py-2.5">
             <p className="flex items-center gap-2 text-[15px] font-semibold text-ink">
-              <Ruler size={15} className="text-accent-ink" />
+              <PartArt part={item.part} className="h-11 w-9 shrink-0" />
               {partName(part, locale)}
             </p>
             {(part.fields.length > 0 || Object.keys(item.values || {}).length > 0 || item.extras?.length > 0) && (
-              <MeasurementList part={part} unit={item.unit} values={item.values} extras={item.extras} className="mt-1" />
+              <MeasurementList part={part} unit={item.unit} units={item.units} values={item.values} extras={item.extras} className="mt-1" />
             )}
             {item.note && <p className="mt-1.5 text-sm text-ink-2">📝 {item.note}</p>}
           </div>
@@ -471,7 +501,7 @@ function MeasurementSet({ set, part, onDelete }) {
           </button>
         )}
       </p>
-      <MeasurementList part={part} unit={set.unit} values={set.values} extras={set.extras} className="mt-1" />
+      <MeasurementList part={part} unit={set.unit} units={set.units} values={set.values} extras={set.extras} className="mt-1" />
       {set.note && <p className="mt-1.5 text-sm text-ink-2">📝 {set.note}</p>}
     </div>
   );
@@ -523,7 +553,7 @@ export function CustomerMeasurements({ customerId }) {
           return (
             <div key={key} className="rounded-2xl border border-line bg-card p-4">
               <p className="mb-2 flex items-center gap-2 text-[15px] font-semibold text-ink">
-                <Ruler size={16} className="text-accent-ink" />
+                <PartArt part={key} animate className="h-12 w-10 shrink-0" />
                 {partName(part, locale)}
               </p>
               <div className="space-y-2">
