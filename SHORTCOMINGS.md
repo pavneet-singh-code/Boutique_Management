@@ -3,7 +3,7 @@
 The list of things that don't work well yet. We'll work through it next week.
 Tick a box (`[x]`) when something is done.
 
-**Last updated:** 7 Dec 2026
+**Last updated:** 12 Dec 2026
 
 ---
 
@@ -34,6 +34,9 @@ One line is enough. Screenshots help.
   lehenga…), each with its own measurement card, remembered per customer. Live once `alembic upgrade 0009` is run.
 - [x] **No boutique manager role** to give out and check the work. Added in **Phase 6**.
 - [ ] **The order scanner doesn't read measurements.** Measurements on the paper form are typed in by hand for now.
+- [ ] **One advance can't cover several suits.** A customer booking 3 suits often pays one advance for all of
+  them, but the app keeps the advance on each suit separately, and a bill can't take a new advance. Planned as
+  **Phase 8** in ROADMAP.md (advances for one or many suits, also added while making a bill).
 - [ ] **No cost per step, so no profit per suit.** Profit today is only money received − salaries. Planned as
   **Phase 7** in ROADMAP.md (cost on every step, profit per suit and per month).
 - [ ] **When checking a scanned order, the scanned page isn't shown next to the fields**

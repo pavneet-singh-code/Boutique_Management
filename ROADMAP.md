@@ -3,7 +3,7 @@
 Planned features for the boutique management app, and the order we will build them in.
 Every phase ends with something that works and can be deployed on its own.
 
-**Status:** Phases 0–5 live (Render + Neon + Vercel) · Phase 6 built (dress parts with measurements, boutique manager), going live after database upgrade 0009 · Next: Phase 7 (cost of each step and profit per suit) · **Last updated:** 12 Dec 2026
+**Status:** Phases 0–6 live (Render + Neon + Vercel) · Planned: Phase 7 (cost of each step and profit per suit), Phase 8 (one advance for several suits) · **Last updated:** 12 Dec 2026
 
 ---
 
@@ -636,7 +636,7 @@ No database change: the calendar is built from the orders and their plans.
    Profile.
 7. ✅ **Activity log** records content being added, changed, posted and deleted.
 
-### Phase 6 — Dress parts with measurements, and a Boutique manager — ✅ built (branch `feature/parts-measurements`, needs `alembic upgrade 0009` before going live)
+### Phase 6 — Dress parts with measurements, and a Boutique manager — ✅ live (database upgrade 0009 done 12 Dec 2026)
 Every Indian outfit is measured differently: a lehenga, a suit and a farshi salwar each need their own
 measurements. So an order is split into **parts** (कपड़े), and every part has its own **measurement card**.
 
@@ -737,6 +737,60 @@ check…). This phase adds **what each step costs**, so the app can show what ea
 
 ✅ **Done when:** opening a suit shows its costs and its profit, and the monthly review shows profit after all
 costs, not only salaries.
+
+### Phase 8 — One advance for several suits — 📝 suggestion (not built yet)
+**The problem today:** the app keeps the advance **on each suit** (`advance_amount`, `advance_date`, section 3.2).
+But a customer often books several suits at once and pays **one advance for all of them**: e.g. Simran books
+3 suits on 2 Oct and pays ₹5,000. Today that ₹5,000 has to be typed on one suit, or split by hand, and neither
+is true. Sometimes an advance *is* for a single suit, and more money can come in later, before the bill.
+
+**Example of what we want:**
+- 2 Oct: Simran books suits `261201`, `261202`, `261203`, pays **₹5,000** → one advance, "for 3 suits".
+- 9 Oct: she pays **₹2,000** more, only for `261203` (heavy work) → one advance, "for 1 suit".
+- 20 Oct: the bill for all 3 suits = ₹18,000 − ₹5,000 − ₹2,000 = **₹11,000 due**.
+
+**1. Advances become their own records** (new tables, a database upgrade like 0009):
+- `advances`: customer, amount, date received, note (and maybe cash / UPI), who recorded it.
+- `advance_orders`: which suits each advance is for: **one or many**.
+- Old data moves over by itself: each suit's current advance becomes one advance "for this suit", with its date,
+  so all old numbers stay the same.
+
+**2. Where an advance can be added:**
+- **Add order / Upload:** the advance box gets a choice: *for this suit* or *for this suit + her other suits booked
+  today* (ticks on her open suits).
+- **Customer page → "Add advance":** tick the suits it is for, then amount and date. This is the main place for a
+  booking of several suits.
+- **While making a bill → "Add advance":** amount and date. It counts for the suits on that bill and lowers the
+  amount due straight away. The bill lists every advance with its date ("Advance 2 Oct ₹5,000 · 9 Oct ₹2,000").
+- An advance can be edited or deleted (owner / uploader), and every change goes in the activity log.
+
+**3. How bills use advances:**
+- **Amount due** = suits' prices − discount − the advances for those suits. An advance for several suits is
+  counted **once**, not once per suit.
+- If an advance covers suits that end up on **different bills** (2 of the 3 suits are billed now): the whole
+  advance is used on the **first** bill, and anything left over shows on the next bill as "advance left".
+- If the advances are more than the bills (the customer paid too much), the customer page shows **"extra paid
+  ₹…"**, to give back or keep for her next order.
+
+**4. What each screen shows:**
+- **A suit's page:** "Advance ₹5,000 for 3 suits (261201, 261202, 261203)", not a made-up share per suit.
+- **Customer page → Payments:** all her advances with their dates and suits, next to her bills.
+- **Monthly / yearly review:** each advance counted once, in the month it was **received**. The totals stay
+  correct, as today.
+- **Per-suit profit (Phase 7):** only there is a shared advance split between its suits, in proportion to their
+  prices, because profit needs a figure per suit.
+- The boutique manager and workers never see advances (money stays owner / uploader, as today).
+
+**To decide before building:**
+- On the paper order forms, when several suits are booked together, is the advance written on **one** form or on
+  **each** form? This decides how the scanner fills it in.
+- When only some of the suits covered by an advance are billed, is it right to use the **whole** advance on that
+  first bill (suggested), or should it be split?
+- If a customer has paid more than her bills: give it back, or keep it as credit for her next order?
+- Should we note **how** the money came (cash / UPI)?
+
+✅ **Done when:** one advance can be recorded for several suits (or one), more advances can be added later or
+while making the bill, and every bill and report counts each rupee exactly once.
 
 ### Later ideas
 See section 9. Each one can become a small phase of its own.
