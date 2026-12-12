@@ -205,7 +205,7 @@ function PartCard({ item, part, last, onChange, onRemove }) {
               <div className="flex gap-1.5">
                 <input
                   id={`${item.uid}-${field.key}`}
-                  inputMode="decimal"
+                  autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false}
                   value={item.values[field.key] ?? ""}
                   onChange={(event) => setValue(field.key, event.target.value)}
                   className={cx(input, "min-w-0")}
@@ -238,7 +238,7 @@ function PartCard({ item, part, last, onChange, onRemove }) {
                 <span className="text-[12.5px] font-medium text-ink-2">{t("parts.value")}</span>
                 <div className="flex gap-1.5">
                   <input
-                    inputMode="decimal"
+                    autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false}
                     value={extra.value}
                     onChange={(event) => setExtra(index, { value: event.target.value })}
                     aria-label={t("parts.value")}

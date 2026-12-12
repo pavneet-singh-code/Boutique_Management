@@ -146,7 +146,7 @@ Unit = Literal["in", "cm"]
 
 class ExtraMeasurement(BaseModel):
     label: str = Field(max_length=60)
-    value: str = Field(max_length=20)
+    value: str = Field(max_length=40)
     unit: Optional[Unit] = None
 
 

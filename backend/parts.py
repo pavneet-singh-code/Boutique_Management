@@ -136,7 +136,7 @@ def clean_values(values):
     cleaned = {}
     for key, value in (values or {}).items():
         key = str(key).strip()[:40]
-        value = str(value if value is not None else "").strip()[:20]
+        value = str(value if value is not None else "").strip()[:40]
         if key and value:
             cleaned[key] = value
         if len(cleaned) >= 60:
@@ -149,7 +149,7 @@ def clean_extras(extras):
     cleaned = []
     for extra in extras or []:
         label = str(extra.get("label") or "").strip()[:60]
-        value = str(extra.get("value") or "").strip()[:20]
+        value = str(extra.get("value") or "").strip()[:40]
         if label and value:
             cleaned.append({"label": label, "value": value, "unit": unit_of(extra.get("unit"))})
     return cleaned[:20]
