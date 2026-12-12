@@ -986,6 +986,8 @@ const en = {
   "act.customer.measured": "{actor} took measurements of {label}",
   "act.customer.measurements_deleted": "{actor} deleted measurements of {label}",
   "act.settings.parts": "{actor} changed the dress parts",
+  "parts.notOnServer": "The server doesn't have dress parts yet. It will after the update goes live.",
+  "parts.loadFailed": "Couldn't load the dress parts.",
 };
 
 const hi = {
@@ -1951,6 +1953,8 @@ const hi = {
   "act.customer.measured": "{actor} ने {label} का नाप लिया",
   "act.customer.measurements_deleted": "{actor} ने {label} का नाप हटाया",
   "act.settings.parts": "{actor} ने ड्रेस के हिस्से बदले",
+  "parts.notOnServer": "सर्वर पर अभी ड्रेस के हिस्से नहीं हैं। अपडेट लाइव होने के बाद आ जाएँगे।",
+  "parts.loadFailed": "ड्रेस के हिस्से लोड नहीं हो पाए।",
 };
 
 export const dictionaries = { en, hi };

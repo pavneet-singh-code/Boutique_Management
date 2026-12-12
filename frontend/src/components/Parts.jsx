@@ -19,6 +19,12 @@ export function usePartsCatalog() {
   return useResource(getParts, true, "parts").data;
 }
 
+/** The same, with the error and a retry (for screens that can't work without it). */
+function usePartsCatalogState() {
+  const { data, error, reload, loading } = useResource(getParts, true, "parts");
+  return { catalog: data, error, reload, loading };
+}
+
 export function findPart(catalog, key) {
   return catalog?.parts.find((part) => part.key === key) || { key, en: key, hi: "", fields: [] };
 }
@@ -262,7 +268,7 @@ function PartCard({ item, part, last, onChange, onRemove }) {
  */
 export function PartsEditor({ items, onChange, customerId }) {
   const { t, locale } = useI18n();
-  const catalog = usePartsCatalog();
+  const { catalog, error, reload, loading } = usePartsCatalogState();
   const { sets } = useCustomerMeasurements(customerId);
   const [picking, setPicking] = useState(items.length === 0);
   const lastFor = (key) => sets.find((set) => set.part === key) || null;
@@ -272,7 +278,17 @@ export function PartsEditor({ items, onChange, customerId }) {
     setPicking(false);
   };
 
-  if (!catalog) return <p className="text-sm text-muted">{t("common.loading")}</p>;
+  if (!catalog) {
+    if (!error) return <p className="text-sm text-muted">{t("common.loading")}</p>;
+    return (
+      <div className="rounded-2xl bg-danger-soft p-3 text-sm text-danger">
+        <p>{error.status === 404 ? t("parts.notOnServer") : t("parts.loadFailed")}</p>
+        <button type="button" onClick={() => reload()} disabled={loading} className="mt-2 font-semibold underline underline-offset-2">
+          {t("common.retry")}
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-3">
