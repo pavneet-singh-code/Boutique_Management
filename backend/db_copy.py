@@ -16,10 +16,12 @@ import models  # noqa: F401  (registers every table on Base.metadata)
 from database import Base
 
 # 0009 = dress parts and measurements; 0008 (unique order numbers) comes after it.
-# Older databases: upgrade them first (`alembic upgrade 0009`), then copy.
-SUPPORTED_REVISIONS = ("0009", "0008")
-# Tables that a database at this version doesn't have yet.
-TABLES_ADDED_AFTER = {}
+SUPPORTED_REVISIONS = ("0006", "0007", "0009", "0008")
+# Tables that a database at this version doesn't have yet. (A copy of an older
+# database still gets the empty order_tasks.order_item_id column; 0009 skips
+# what is already there, so the copy can be upgraded as usual.)
+PARTS_TABLES = {"order_items", "customer_measurements"}
+TABLES_ADDED_AFTER = {"0006": {"order_photos"} | PARTS_TABLES, "0007": PARTS_TABLES}
 BATCH = 500
 
 
