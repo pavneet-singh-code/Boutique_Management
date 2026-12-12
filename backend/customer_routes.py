@@ -10,7 +10,7 @@ import activity
 import models
 import schemas
 import services
-from auth import OWNER, STAFF
+from auth import EDITORS, OWNER, STAFF
 from database import get_db
 
 router = APIRouter(prefix="/api/v1")
@@ -33,13 +33,18 @@ def check_phone_free(db: Session, phone, exclude_id=None):
 # ---------------------------------------------------------------- Customers
 
 @router.get("/customers", response_model=List[schemas.CustomerSummary])
-def list_customers(db: Session = Depends(get_db), user=Depends(STAFF)):
+def list_customers(db: Session = Depends(get_db), user=Depends(EDITORS)):
+    """Also for the boutique manager (choosing the customer on an order), without money."""
     customers = (
         db.query(models.Customer)
         .options(selectinload(models.Customer.orders).selectinload(models.Order.bill))
         .all()
     )
-    return [services.customer_summary(c) for c in customers]
+    summaries = [services.customer_summary(c) for c in customers]
+    if user.role == "manager":
+        for summary in summaries:
+            summary.update(total_value=0, received=0, balance_due=0)
+    return summaries
 
 
 @router.get("/customers/{customer_id}", response_model=schemas.CustomerDetail)
@@ -53,7 +58,7 @@ def get_customer(customer_id: int, db: Session = Depends(get_db), user=Depends(S
 
 
 @router.post("/customers", response_model=schemas.CustomerSummary)
-def create_customer(data: schemas.CustomerCreate, db: Session = Depends(get_db), user=Depends(STAFF)):
+def create_customer(data: schemas.CustomerCreate, db: Session = Depends(get_db), user=Depends(EDITORS)):
     check_phone_free(db, data.phone)
     customer = models.Customer(name=data.name, phone=data.phone, notes=data.notes)
     db.add(customer)

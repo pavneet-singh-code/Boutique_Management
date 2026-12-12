@@ -1,0 +1,546 @@
+"use client";
+
+import { useCallback, useState } from "react";
+import { Check, History, LoaderCircle, Pencil, Plus, Ruler, Trash2, X } from "lucide-react";
+import { deleteMeasurements, getCustomerMeasurements, getParts, updateOrder } from "../lib/api";
+import { useI18n } from "../lib/i18n";
+import { formatDate } from "../lib/orders";
+import { useResource } from "../lib/useResource";
+import { Button, ConfirmDialog, SectionTitle, cx } from "./ui";
+
+/*
+ * Dress parts (suit, salwar, lehenga…) and their measurements.
+ * Measurement names are always shown in English and Hindi together
+ * ("Length / लंबाई"); the rest of the screen follows the app language.
+ */
+
+/** Every part with its measurements: { units, parts: [{ key, en, hi, fields }] }. */
+export function usePartsCatalog() {
+  return useResource(getParts, true, "parts").data;
+}
+
+export function findPart(catalog, key) {
+  return catalog?.parts.find((part) => part.key === key) || { key, en: key, hi: "", fields: [] };
+}
+
+export function partName(part, locale) {
+  return (locale === "hi" && part.hi) || part.en;
+}
+
+/** "Length / लंबाई" */
+export function bilingual(field) {
+  return field.hi ? `${field.en} / ${field.hi}` : field.en;
+}
+
+let nextUid = 1;
+const uid = () => `new-${nextUid++}`;
+
+/** Parts from the API → editable form values. */
+export function itemsToForm(items = []) {
+  return items.map((item) => ({
+    uid: `item-${item.id}`,
+    id: item.id,
+    part: item.part,
+    unit: item.unit || "in",
+    values: { ...(item.values || {}) },
+    extras: (item.extras || []).map((extra) => ({ ...extra })),
+    note: item.note || "",
+    from_measurement_id: item.from_measurement_id ?? null,
+    from: item.measured_on ? { taken_on: item.measured_on } : null,
+  }));
+}
+
+/** Editable form values → what the API takes. */
+export function itemsToPayload(items = []) {
+  return items.map((item) => ({
+    id: item.id ?? null,
+    part: item.part,
+    unit: item.unit,
+    values: Object.fromEntries(
+      Object.entries(item.values).map(([key, value]) => [key, String(value ?? "").trim()]).filter(([, v]) => v)
+    ),
+    extras: item.extras
+      .map((extra) => ({ label: extra.label.trim(), value: String(extra.value ?? "").trim() }))
+      .filter((extra) => extra.label && extra.value),
+    note: item.note.trim() || null,
+    from_measurement_id: item.from_measurement_id ?? null,
+  }));
+}
+
+/** A new card for this part, filled from the customer's last measurements for it. */
+function newItem(part, last) {
+  if (!last) return { uid: uid(), part, unit: "in", values: {}, extras: [], note: "", from_measurement_id: null, from: null };
+  return {
+    uid: uid(),
+    part,
+    unit: last.unit,
+    values: { ...last.values },
+    extras: last.extras.map((extra) => ({ ...extra })),
+    note: "",
+    from_measurement_id: last.id,
+    from: last,
+  };
+}
+
+/** A customer's measurement sets, newest first ([] without a customer). */
+export function useCustomerMeasurements(customerId) {
+  const loader = useCallback(
+    () => (customerId ? getCustomerMeasurements(customerId) : Promise.resolve([])).then((sets) => ({ customerId, sets })),
+    [customerId]
+  );
+  const { data, reload } = useResource(loader, true);
+  // Ignore what was loaded for another customer while the new one loads.
+  return { sets: data && data.customerId === customerId ? data.sets : [], reload };
+}
+
+function FromLine({ from, onClear }) {
+  const { t, locale } = useI18n();
+  return (
+    <p className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl bg-teal-soft px-3 py-2 text-[13px] text-teal-ink">
+      <History size={14} className="shrink-0" />
+      <span className="flex-1">
+        {t("parts.fromLast", { date: formatDate(from.taken_on, locale) })}
+        {from.order_number && ` · ${t("parts.fromOrder", { number: from.order_number })}`}
+      </span>
+      {onClear && (
+        <button type="button" onClick={onClear} className="font-medium underline underline-offset-2">
+          {t("parts.startEmpty")}
+        </button>
+      )}
+    </p>
+  );
+}
+
+const input =
+  "mt-1 h-11 w-full rounded-xl border border-line bg-card px-3 text-[16px] text-ink outline-none transition focus:border-accent focus:ring-2 focus:ring-accent/15 md:text-sm";
+
+function UnitToggle({ value, onChange }) {
+  const { t } = useI18n();
+  return (
+    <div className="inline-flex rounded-full bg-card-2 p-0.5 text-[13px]">
+      {["in", "cm"].map((unit) => (
+        <button
+          key={unit}
+          type="button"
+          aria-pressed={value === unit}
+          onClick={() => onChange(unit)}
+          className={cx("h-8 rounded-full px-3 transition", value === unit ? "bg-card font-semibold text-ink shadow-sm" : "text-muted")}
+        >
+          {t(`parts.unit.${unit}`)}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function PartCard({ item, part, last, onChange, onRemove }) {
+  const { t, locale } = useI18n();
+  const set = (changes) => onChange({ ...item, ...changes });
+  const setValue = (key, value) => set({ values: { ...item.values, [key]: value } });
+  const setExtra = (index, changes) =>
+    set({ extras: item.extras.map((extra, i) => (i === index ? { ...extra, ...changes } : extra)) });
+  const empty = Object.values(item.values).every((v) => !String(v ?? "").trim()) && item.extras.length === 0;
+
+  return (
+    <div className="rounded-2xl border border-line bg-card p-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <Ruler size={17} className="text-accent-ink" />
+        <p className="flex-1 text-[15px] font-semibold text-ink">{partName(part, locale)}</p>
+        {part.fields.length > 0 && <UnitToggle value={item.unit} onChange={(unit) => set({ unit })} />}
+        <button
+          type="button"
+          onClick={onRemove}
+          aria-label={t("parts.remove")}
+          title={t("parts.remove")}
+          className="flex h-9 w-9 items-center justify-center rounded-full text-muted transition hover:bg-danger-soft hover:text-danger"
+        >
+          <Trash2 size={16} />
+        </button>
+      </div>
+
+      {item.from && (
+        <div className="mt-3">
+          <FromLine
+            from={item.from}
+            onClear={() => set({ values: {}, extras: [], from: null, from_measurement_id: null })}
+          />
+        </div>
+      )}
+      {!item.from && empty && last && (
+        <button
+          type="button"
+          onClick={() => {
+            const filled = newItem(item.part, last);
+            set({ unit: filled.unit, values: filled.values, extras: filled.extras, from: last, from_measurement_id: last.id });
+          }}
+          className="mt-3 flex items-center gap-1.5 text-[13px] font-medium text-accent-ink"
+        >
+          <History size={14} />
+          {t("parts.useLast", { date: formatDate(last.taken_on, locale) })}
+        </button>
+      )}
+
+      {part.fields.length > 0 && (
+        <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-3 sm:grid-cols-3">
+          {part.fields.map((field) => (
+            <label key={field.key} className="block min-w-0">
+              <span className="block truncate text-[12.5px] font-medium text-ink-2" title={bilingual(field)}>
+                {bilingual(field)}
+              </span>
+              <input
+                inputMode="decimal"
+                value={item.values[field.key] ?? ""}
+                onChange={(event) => setValue(field.key, event.target.value)}
+                className={input}
+              />
+            </label>
+          ))}
+        </div>
+      )}
+
+      {item.extras.length > 0 && (
+        <div className="mt-3 space-y-2">
+          {item.extras.map((extra, index) => (
+            <div key={index} className="flex items-end gap-2">
+              <label className="block min-w-0 flex-[2]">
+                <span className="text-[12.5px] font-medium text-ink-2">{t("parts.extraName")}</span>
+                <input
+                  value={extra.label}
+                  onChange={(event) => setExtra(index, { label: event.target.value })}
+                  placeholder={t("parts.extraPlaceholder")}
+                  className={input}
+                />
+              </label>
+              <label className="block min-w-0 flex-1">
+                <span className="text-[12.5px] font-medium text-ink-2">{t("parts.value")}</span>
+                <input
+                  inputMode="decimal"
+                  value={extra.value}
+                  onChange={(event) => setExtra(index, { value: event.target.value })}
+                  className={input}
+                />
+              </label>
+              <button
+                type="button"
+                onClick={() => set({ extras: item.extras.filter((_, i) => i !== index) })}
+                aria-label={t("parts.remove")}
+                className="mb-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted hover:bg-card-2"
+              >
+                <X size={16} />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+
+      <div className="mt-3 flex flex-wrap items-end gap-3">
+        <button
+          type="button"
+          onClick={() => set({ extras: [...item.extras, { label: "", value: "" }] })}
+          className="flex h-9 items-center gap-1.5 rounded-full bg-card-2 px-3 text-[13px] font-medium text-ink-2"
+        >
+          <Plus size={14} />
+          {t("parts.addExtra")}
+        </button>
+        <label className="block min-w-[12rem] flex-1">
+          <span className="text-[12.5px] font-medium text-ink-2">{t("parts.note")}</span>
+          <input
+            value={item.note}
+            onChange={(event) => set({ note: event.target.value })}
+            placeholder={t("parts.notePlaceholder")}
+            className={input}
+          />
+        </label>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The parts of an order, each with its measurement card.
+ * A new part starts from the customer's last measurements for that part.
+ */
+export function PartsEditor({ items, onChange, customerId }) {
+  const { t, locale } = useI18n();
+  const catalog = usePartsCatalog();
+  const { sets } = useCustomerMeasurements(customerId);
+  const [picking, setPicking] = useState(items.length === 0);
+  const lastFor = (key) => sets.find((set) => set.part === key) || null;
+
+  const add = (key) => {
+    onChange([...items, newItem(key, lastFor(key))]);
+    setPicking(false);
+  };
+
+  if (!catalog) return <p className="text-sm text-muted">{t("common.loading")}</p>;
+
+  return (
+    <div className="space-y-3">
+      {items.map((item, index) => (
+        <PartCard
+          key={item.uid}
+          item={item}
+          part={findPart(catalog, item.part)}
+          last={lastFor(item.part)}
+          onChange={(next) => onChange(items.map((it, i) => (i === index ? next : it)))}
+          onRemove={() => onChange(items.filter((_, i) => i !== index))}
+        />
+      ))}
+
+      {picking ? (
+        <div className="rounded-2xl bg-card-2 p-3">
+          <p className="mb-2 text-[13px] font-medium text-ink-2">{t("parts.whichPart")}</p>
+          <div className="flex flex-wrap gap-2">
+            {catalog.parts.map((part) => (
+              <button
+                key={part.key}
+                type="button"
+                onClick={() => add(part.key)}
+                className="flex h-9 items-center gap-1.5 rounded-full bg-card px-3.5 text-sm text-ink transition hover:bg-accent-soft"
+              >
+                {partName(part, locale)}
+                {lastFor(part.key) && <History size={13} className="text-teal-ink" aria-label={t("parts.hasOld")} />}
+              </button>
+            ))}
+            {items.length > 0 && (
+              <button type="button" onClick={() => setPicking(false)} className="h-9 px-3 text-sm text-muted">
+                {t("common.cancel")}
+              </button>
+            )}
+          </div>
+          {sets.length > 0 && <p className="mt-2 text-xs text-muted">{t("parts.oldHelp")}</p>}
+        </div>
+      ) : (
+        <Button variant="secondary" onClick={() => setPicking(true)}>
+          <Plus size={16} />
+          {t("parts.add")}
+        </Button>
+      )}
+    </div>
+  );
+}
+
+/** One measurement set, read-only: "Length / लंबाई  40 in". */
+export function MeasurementList({ part, unit, values = {}, extras = [], className }) {
+  const { t } = useI18n();
+  const known = new Set(part.fields.map((field) => field.key));
+  const rows = [
+    ...part.fields.filter((field) => values[field.key]).map((field) => [field.key, bilingual(field), values[field.key]]),
+    ...Object.entries(values).filter(([key]) => !known.has(key)).map(([key, value]) => [key, key, value]),
+    ...extras.map((extra, index) => [`x${index}`, extra.label, extra.value]),
+  ];
+  if (rows.length === 0) return <p className={cx("text-sm text-muted", className)}>{t("parts.noMeasurements")}</p>;
+  const unitLabel = t(`parts.unitShort.${unit || "in"}`);
+  return (
+    <dl className={cx("grid grid-cols-1 gap-x-6 sm:grid-cols-2", className)}>
+      {rows.map(([key, label, value]) => (
+        <div key={key} className="flex items-baseline justify-between gap-3 border-b border-dashed border-line py-1.5">
+          <dt className="min-w-0 text-[13.5px] text-ink-2">{label}</dt>
+          <dd className="shrink-0 text-[15px] font-semibold tabular-nums text-ink">
+            {value} <span className="text-xs font-normal text-muted">{unitLabel}</span>
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/** The parts of an order with their measurements, read-only (order page, my work). */
+export function PartsView({ items, onlyId = null, className }) {
+  const { t, locale } = useI18n();
+  const catalog = usePartsCatalog();
+  const shown = onlyId ? items.filter((item) => item.id === onlyId) : items;
+  if (shown.length === 0) return null;
+  return (
+    <div className={cx("space-y-3", className)}>
+      {shown.map((item) => {
+        const part = findPart(catalog, item.part);
+        return (
+          <div key={item.id} className="rounded-xl bg-card-2 px-3 py-2.5">
+            <p className="flex items-center gap-2 text-[15px] font-semibold text-ink">
+              <Ruler size={15} className="text-accent-ink" />
+              {partName(part, locale)}
+            </p>
+            {(part.fields.length > 0 || Object.keys(item.values || {}).length > 0 || item.extras?.length > 0) && (
+              <MeasurementList part={part} unit={item.unit} values={item.values} extras={item.extras} className="mt-1" />
+            )}
+            {item.note && <p className="mt-1.5 text-sm text-ink-2">📝 {item.note}</p>}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/** "Suit · Salwar" */
+export function usePartNames() {
+  const { locale } = useI18n();
+  const catalog = usePartsCatalog();
+  return (items = []) => items.map((item) => partName(findPart(catalog, item.part), locale)).join(" · ");
+}
+
+/** The order page's "Parts & measurements": read, or change them right here. */
+export function OrderParts({ order, canEdit }) {
+  const { t, tError } = useI18n();
+  const [draft, setDraft] = useState(null); // form items while changing them
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const items = order.items || [];
+
+  const save = async () => {
+    setBusy(true);
+    setError("");
+    try {
+      await updateOrder(order.id, { items: itemsToPayload(draft) });
+      setDraft(null);
+    } catch (err) {
+      setError(tError(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (draft) {
+    return (
+      <div className="space-y-3 py-3">
+        <PartsEditor items={draft} customerId={order.customer_id} onChange={setDraft} />
+        {error && <p className="text-sm text-danger">{error}</p>}
+        <div className="flex gap-2 border-t border-line pt-3">
+          <Button onClick={save} disabled={busy}>
+            {busy ? <LoaderCircle size={16} className="animate-spin" /> : <Check size={16} />}
+            {t("common.save")}
+          </Button>
+          <Button variant="ghost" onClick={() => setDraft(null)} disabled={busy}>
+            {t("common.cancel")}
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-3 py-3">
+      {items.length > 0 ? (
+        <PartsView items={items} />
+      ) : (
+        <p className="text-sm text-muted">{t("parts.none")}</p>
+      )}
+      {canEdit && (
+        <Button variant="secondary" size="sm" onClick={() => setDraft(itemsToForm(items))}>
+          {items.length > 0 ? <Pencil size={15} /> : <Plus size={15} />}
+          {items.length > 0 ? t("parts.edit") : t("parts.add")}
+        </Button>
+      )}
+    </div>
+  );
+}
+
+function MeasurementSet({ set, part, onDelete }) {
+  const { t, locale } = useI18n();
+  return (
+    <div className="rounded-xl bg-card-2 px-3 py-2.5">
+      <p className="flex flex-wrap items-center gap-x-2 text-xs text-muted">
+        <span className="font-semibold text-ink-2">{formatDate(set.taken_on, locale)}</span>
+        {set.order_number && <span>· {t("parts.fromOrder", { number: set.order_number })}</span>}
+        {set.taken_by_name && <span>· {t("parts.takenBy", { name: set.taken_by_name })}</span>}
+        {onDelete && (
+          <button
+            type="button"
+            onClick={onDelete}
+            aria-label={t("parts.deleteSet")}
+            title={t("parts.deleteSet")}
+            className="ml-auto flex h-7 w-7 items-center justify-center rounded-full hover:bg-danger-soft hover:text-danger"
+          >
+            <Trash2 size={14} />
+          </button>
+        )}
+      </p>
+      <MeasurementList part={part} unit={set.unit} values={set.values} extras={set.extras} className="mt-1" />
+      {set.note && <p className="mt-1.5 text-sm text-ink-2">📝 {set.note}</p>}
+    </div>
+  );
+}
+
+/** The customer page: her newest measurements for each part, and the older ones. */
+export function CustomerMeasurements({ customerId }) {
+  const { t, locale, tError } = useI18n();
+  const catalog = usePartsCatalog();
+  const { sets, reload } = useCustomerMeasurements(customerId);
+  const [open, setOpen] = useState(null); // part whose older sets are shown
+  const [deleting, setDeleting] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  const byPart = [];
+  for (const set of sets) {
+    const group = byPart.find((g) => g.part === set.part);
+    if (group) group.sets.push(set);
+    else byPart.push({ part: set.part, sets: [set] });
+  }
+
+  const remove = async () => {
+    setBusy(true);
+    setError("");
+    try {
+      await deleteMeasurements(deleting.id);
+      await reload();
+      setDeleting(null);
+    } catch (err) {
+      setError(tError(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <section>
+      <SectionTitle title={t("parts.customerTitle")} help={t("parts.customerHelp")} />
+      <div className="mx-4 space-y-3 md:mx-0">
+        {byPart.length === 0 && (
+          <p className="rounded-2xl border border-dashed border-line px-4 py-5 text-center text-sm text-muted">
+            {t("parts.customerNone")}
+          </p>
+        )}
+        {byPart.map(({ part: key, sets: partSets }) => {
+          const part = findPart(catalog, key);
+          const showOld = open === key;
+          return (
+            <div key={key} className="rounded-2xl border border-line bg-card p-4">
+              <p className="mb-2 flex items-center gap-2 text-[15px] font-semibold text-ink">
+                <Ruler size={16} className="text-accent-ink" />
+                {partName(part, locale)}
+              </p>
+              <div className="space-y-2">
+                {(showOld ? partSets : partSets.slice(0, 1)).map((set) => (
+                  <MeasurementSet key={set.id} set={set} part={part} onDelete={() => setDeleting(set)} />
+                ))}
+              </div>
+              {partSets.length > 1 && (
+                <button
+                  type="button"
+                  onClick={() => setOpen(showOld ? null : key)}
+                  className="mt-2 flex items-center gap-1.5 text-[13px] font-medium text-accent-ink"
+                >
+                  <History size={14} />
+                  {showOld ? t("parts.hideOld") : t("parts.showOld", { count: partSets.length - 1 })}
+                </button>
+              )}
+            </div>
+          );
+        })}
+      </div>
+      <ConfirmDialog
+        open={Boolean(deleting)}
+        title={t("parts.deleteSet")}
+        body={error || t("parts.deleteHelp")}
+        confirmLabel={t("common.delete")}
+        busy={busy}
+        onConfirm={remove}
+        onCancel={() => {
+          setDeleting(null);
+          setError("");
+        }}
+      />
+    </section>
+  );
+}

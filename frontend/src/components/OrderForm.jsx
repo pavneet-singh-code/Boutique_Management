@@ -16,7 +16,9 @@ import {
   parseDate,
   toISODate,
 } from "../lib/orders";
+import { useCan } from "../lib/roles";
 import CustomerPicker from "./CustomerPicker";
+import { itemsToForm, itemsToPayload, PartsEditor } from "./Parts";
 import { cx } from "./ui";
 
 export const ORDER_FIELDS = [
@@ -53,6 +55,8 @@ export function toFormValues(order = {}) {
   form.paid_in_full = !order.bill_id && order.payment_state === "paid";
   form.paid_total = form.paid_in_full && order.final_total != null ? String(order.final_total) : "";
   form.paid_on = form.paid_in_full ? toISODate(order.final_payment_date) : "";
+  // Dress parts (suit, salwar…) with their measurements.
+  form.items = itemsToForm(order.items || []);
   return form;
 }
 
@@ -73,6 +77,7 @@ export function toPayload(form) {
       payload.paid_on = form.paid_on || null;
     }
   }
+  payload.items = itemsToPayload(form.items || []);
   return payload;
 }
 
@@ -116,6 +121,7 @@ function Group({ title, children }) {
  */
 export default function OrderForm({ value, onChange, original = {}, matchMonth = false }) {
   const { t, locale } = useI18n();
+  const seeMoney = useCan("money");
   const [movedTo, setMovedTo] = useState(null); // date the order date was just moved to
 
   const scanName = { advance_amount: "advance_payment", estimated_total: "total_amount" };
@@ -240,6 +246,19 @@ export default function OrderForm({ value, onChange, original = {}, matchMonth =
         </Field>
       </Group>
 
+      <fieldset className="rounded-2xl border border-line bg-card p-4 md:p-6">
+        <legend className="px-1 text-xs font-semibold uppercase tracking-[0.12em] text-accent-ink">
+          {t("parts.title")}
+        </legend>
+        <p className="mb-3 text-sm text-muted">{t("parts.formHelp")}</p>
+        <PartsEditor
+          items={value.items || []}
+          customerId={value.customer_id}
+          onChange={(items) => onChange("items", items)}
+        />
+      </fieldset>
+
+      {seeMoney && (
       <Group title={t("edit.paymentSection")}>
         <Field label={`${t("pay.advance")} (₹)`} warn={warnFor("advance_amount")}>
           {text("advance_amount", { inputMode: "decimal" })}
@@ -314,6 +333,7 @@ export default function OrderForm({ value, onChange, original = {}, matchMonth =
           </div>
         )}
       </Group>
+      )}
 
       <label className="flex cursor-pointer items-center justify-between gap-4 rounded-2xl border border-line bg-card p-4 md:p-5">
         <span>

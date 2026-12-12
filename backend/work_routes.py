@@ -9,14 +9,16 @@ from sqlalchemy.orm import Session, selectinload
 import activity
 import models
 import schemas
-from auth import ANYONE, OWNER, STAFF
+from auth import ANYONE, ASSIGNERS, EDITORS
 from database import get_db
 
 router = APIRouter(prefix="/api/v1")
 
 # Everyone except a pure viewer can be given steps (the social media person
 # gets steps like "shoot a reel of this suit").
-ASSIGNABLE_ROLES = ("owner", "uploader", "worker", "social_media")
+ASSIGNABLE_ROLES = ("owner", "uploader", "manager", "worker", "social_media")
+# May change any step (person, date, part, note…), not only their own.
+PLANNERS = ("owner", "manager")
 IST = timezone(timedelta(hours=5, minutes=30))
 
 
@@ -114,14 +116,23 @@ def roll_over_tasks(db: Session):
 
 # ---------------------------------------------------------------- Owner: plan the work
 
+def check_item(order, item_id):
+    """A step can be for one part of its own order (or for the whole order)."""
+    if item_id is not None and item_id not in {item.id for item in order.items}:
+        problem(422, "bad_part", "That part isn't on this order.")
+    return item_id
+
+
 def add_step(db, user, order, data: schemas.TaskCreate):
     employee = check_assignee(db, data.employee_id)
+    check_item(order, data.order_item_id)
     position = max((t.position for t in order.tasks), default=0) + 1
     task = models.OrderTask(
         order_id=order.id,
         employee_id=employee.id if employee else None,
         position=position,
         task=data.task,
+        order_item_id=data.order_item_id,
         note=(data.note or "").strip() or None,
         due_date=data.due_date,
         status="assigned",
@@ -141,7 +152,7 @@ def open_order(order):
 
 
 @router.post("/orders/{order_id}/tasks", response_model=schemas.TaskOut)
-def assign_task(order_id: int, data: schemas.TaskCreate, db: Session = Depends(get_db), user=Depends(OWNER)):
+def assign_task(order_id: int, data: schemas.TaskCreate, db: Session = Depends(get_db), user=Depends(ASSIGNERS)):
     order = get_order_or_404(db, order_id)
     open_order(order)
     task = add_step(db, user, order, data)
@@ -153,7 +164,7 @@ def assign_task(order_id: int, data: schemas.TaskCreate, db: Session = Depends(g
 
 
 @router.post("/orders/{order_id}/plan", response_model=List[schemas.TaskOut])
-def add_plan(order_id: int, data: schemas.PlanCreate, db: Session = Depends(get_db), user=Depends(OWNER)):
+def add_plan(order_id: int, data: schemas.PlanCreate, db: Session = Depends(get_db), user=Depends(ASSIGNERS)):
     """Adds several steps at once, in this order (e.g. from a template)."""
     order = get_order_or_404(db, order_id)
     open_order(order)
@@ -170,7 +181,7 @@ def add_plan(order_id: int, data: schemas.PlanCreate, db: Session = Depends(get_
 
 
 @router.post("/orders/{order_id}/tasks/order", response_model=List[schemas.TaskOut])
-def reorder_steps(order_id: int, data: schemas.StepOrder, db: Session = Depends(get_db), user=Depends(OWNER)):
+def reorder_steps(order_id: int, data: schemas.StepOrder, db: Session = Depends(get_db), user=Depends(ASSIGNERS)):
     order = get_order_or_404(db, order_id)
     ids = [t.id for t in order.tasks]
     if sorted(ids) != sorted(data.task_ids):
@@ -188,18 +199,20 @@ def reorder_steps(order_id: int, data: schemas.StepOrder, db: Session = Depends(
 
 @router.patch("/tasks/{task_id}", response_model=schemas.TaskOut)
 def update_task(task_id: int, data: schemas.TaskUpdate, db: Session = Depends(get_db), user=Depends(ANYONE)):
-    """Owner: change anything (person, step, date, note, status).
-    The person doing the step: only start / finish it."""
+    """Owner and boutique manager: change anything (person, step, part, date,
+    note, status). The person doing the step: only start / finish it."""
     task = get_task_or_404(db, task_id)
     changes = data.model_dump(exclude_unset=True)
-    if user.role != "owner":
+    if user.role not in PLANNERS:
         if task.employee_id != user.id or set(changes) - {"status"}:
             problem(403, "forbidden", "You don't have access to this.")
 
-    fields = ("employee_id", "task", "due_date", "note", "status")
+    fields = ("employee_id", "task", "order_item_id", "due_date", "note", "status")
     before = activity.snapshot(task, fields)
     if "employee_id" in changes:
         check_assignee(db, changes["employee_id"])
+    if "order_item_id" in changes:
+        check_item(task.order, changes["order_item_id"])
     if "due_date" in changes:
         task.original_due_date = None  # a new date chosen by the owner
     for key, value in changes.items():
@@ -234,7 +247,7 @@ def update_task(task_id: int, data: schemas.TaskUpdate, db: Session = Depends(ge
 
 
 @router.delete("/tasks/{task_id}")
-def remove_task(task_id: int, db: Session = Depends(get_db), user=Depends(OWNER)):
+def remove_task(task_id: int, db: Session = Depends(get_db), user=Depends(ASSIGNERS)):
     task = get_task_or_404(db, task_id)
     order = task.order
     activity.log(db, user, "task", task.id, "removed", label=task_label(task),
@@ -250,7 +263,7 @@ def remove_task(task_id: int, db: Session = Depends(get_db), user=Depends(OWNER)
 
 
 @router.get("/work/workload", response_model=List[schemas.Workload])
-def workload(db: Session = Depends(get_db), user=Depends(OWNER)):
+def workload(db: Session = Depends(get_db), user=Depends(ASSIGNERS)):
     """Open and slipped steps per person, to help choose who gets the next one."""
     roll_over_tasks(db)
     people = (
@@ -274,7 +287,7 @@ def workload(db: Session = Depends(get_db), user=Depends(OWNER)):
 # ---------------------------------------------------------------- Old orders: "was this delivered?"
 
 @router.post("/orders/confirm-status", response_model=List[schemas.OrderResponse])
-def confirm_status(data: schemas.ConfirmStatus, db: Session = Depends(get_db), user=Depends(STAFF)):
+def confirm_status(data: schemas.ConfirmStatus, db: Session = Depends(get_db), user=Depends(EDITORS)):
     orders = db.query(models.Order).filter(models.Order.id.in_(data.order_ids)).all()
     for order in orders:
         if data.delivered:
@@ -338,6 +351,7 @@ def my_tasks(db: Session = Depends(get_db), user=Depends(ANYONE)):
                 "progress": order.progress,
                 "current_step": order.current_step,
                 "photos": [schemas.PhotoOut.model_validate(p) for p in order.photos],
+                "items": [schemas.OrderItemOut.model_validate(i) for i in order.items],
             },
         })
     return result

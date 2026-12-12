@@ -3,7 +3,7 @@
 Planned features for the boutique management app, and the order we will build them in.
 Every phase ends with something that works and can be deployed on its own.
 
-**Status:** Phases 0–5 built, waiting to be deployed together · **Last updated:** 11 Nov 2026
+**Status:** Phases 0–5 live (Render + Neon + Vercel) · Phase 6 built (dress parts with measurements, boutique manager), going live after database upgrade 0009 · Next: Phase 7 (cost of each step and profit per suit) · **Last updated:** 12 Dec 2026
 
 ---
 
@@ -636,6 +636,104 @@ No database change: the calendar is built from the orders and their plans.
    Profile.
 7. ✅ **Activity log** records content being added, changed, posted and deleted.
 
+### Phase 6 — Dress parts with measurements, and a Boutique manager — ✅ built (branch `feature/parts-measurements`, needs `alembic upgrade 0009` before going live)
+Every Indian outfit is measured differently: a lehenga, a suit and a farshi salwar each need their own
+measurements. So an order is split into **parts** (कपड़े), and every part has its own **measurement card**.
+
+**Example:** order `261205` for Simran = **Suit** + **Farshi salwar** + **Dupatta**.
+- Simran's first farshi salwar: its card starts empty and is filled in.
+- Her next farshi salwar (any later order): the card fills in from her last farshi salwar. Change only what's new.
+- A **pant** is a different part, so it gets a new, empty card.
+
+**1. Parts and their measurements** — always in both languages, side by side: `Length / लंबाई: ____`
+
+| Part | Measurements |
+|---|---|
+| Suit / Kameez / Kurti — सूट / कमीज़ / कुर्ती | Length / लंबाई · Chest / छाती · Waist / कमर · Hip / हिप · Shoulder / कंधा · Sleeve length / बाजू लंबाई · Sleeve round / बाजू गोलाई · Armhole / आर्महोल · Neck front / गला आगे · Neck back / गला पीछे |
+| Salwar / Patiala — सलवार / पटियाला | Length / लंबाई · Hip / हिप · Mohri / मोहरी |
+| Farshi salwar — फ़र्शी सलवार | Length / लंबाई · Hip / हिप · Mohri / मोहरी · Flare / घेर |
+| Churidar — चूड़ीदार | Length / लंबाई · Hip / हिप · Thigh / जांघ · Knee / घुटना · Calf / पिंडली · Mohri / मोहरी |
+| Pant / Palazzo — पैंट / प्लाज़ो | Length / लंबाई · Waist / कमर · Hip / हिप · Thigh / जांघ · Knee / घुटना · Mohri / मोहरी |
+| Lehenga — लहंगा | Length / लंबाई · Waist / कमर · Hip / हिप · Flare / घेर |
+| Blouse / Choli — ब्लाउज़ / चोली | Length / लंबाई · Chest / छाती · Upper chest / ऊपरी छाती · Under bust / नीचे छाती · Waist / कमर · Shoulder / कंधा · Sleeve length / बाजू लंबाई · Sleeve round / बाजू गोलाई · Armhole / आर्महोल · Neck front / गला आगे · Neck back / गला पीछे |
+| Anarkali / Gown — अनारकली / गाउन | Length / लंबाई · Chest / छाती · Waist / कमर · Hip / हिप · Shoulder / कंधा · Sleeve length / बाजू लंबाई · Armhole / आर्महोल · Neck / गला · Flare / घेर |
+| Sharara / Gharara — शरारा / गरारा | Length / लंबाई · Waist / कमर · Hip / हिप · Knee / घुटना · Flare / घेर |
+| Dupatta — दुपट्टा | (no measurements, just a note) |
+| Other — दूसरा | add your own measurements |
+
+- Every measurement is optional; values like `36½` are fine; an extra measurement can be added to any card.
+- Each card also has a note (e.g. "deep back neck, dori at the back").
+- **Later:** the owner can add a part or change its list in Settings, without a code change.
+
+**2. Where the parts show up**
+- **Add order / upload review / Edit order:** "Add part" (Suit, Salwar, Lehenga…). Picking a part fills its
+  card from the customer's last one of the same kind, and says from when ("from order #261012, 12 Oct").
+- **Order page:** a *Parts & measurements* section, one card per part.
+- **Customer page:** a *Measurements* card with her latest measurements for every part she has ordered, and the
+  history of older ones.
+- **Each order keeps its own copy**, so measuring her again later never changes a suit that's already made.
+- **Work steps** can be for one part ("Stitching · Farshi salwar"). **My work** shows that part's measurements on
+  the task card (all parts if the step isn't for one). No money, as now.
+
+**3. New role: Boutique manager (बुटीक मैनेजर)**
+- Gives out the work: makes each suit's plan, chooses the person and the date (owner only today).
+- Checks the work: sees every order's progress, the Pending list and the calendar; marks steps done or reopens them.
+- Adds and changes parts and measurements.
+- Cannot: see money, make bills, delete orders, manage the team or download backups.
+- Bottom bar: Pending · Orders · Calendar · Profile.
+
+**Who can change measurements:** owner, uploader (the person adding orders) and boutique manager. Workers and
+the social media person can only see them (workers on their own tasks).
+
+**4. Database (one upgrade)**
+- `order_items`: the parts of an order — order, part type, note, its measurements, position.
+- `customer_measurements`: every measurement card saved for a customer — part type, values, date, who took it,
+  from which order. The newest one per part type is what fills new cards.
+- `order_tasks.order_item_id`: which part a step is for (optional).
+- Employees can have the role `manager`.
+
+**5. Build order** (one preview at the end)
+1. Database upgrade, server routes and permissions, tested on a scratch database.
+2. Parts with measurement cards on Add order, upload review, Edit order and the order page.
+3. Customer page *Measurements* card and history.
+4. Steps per part, measurements in My work.
+5. Boutique manager role: Team page, permissions, menus and bottom bar.
+6. Lint, build, preview branch to check on the phone, then merge. Back up the database before the upgrade runs.
+
+✅ **Done when:** a repeat customer's second farshi salwar fills in by itself, the master sees the measurements on
+his phone, and the boutique manager can give out and check the work.
+
+### Phase 7 — Cost of each step, and profit per suit — 📝 planned
+Every suit already has a plan of steps (Phase 3: materials, cutting, machine work, handwork, stitching, final
+check…). This phase adds **what each step costs**, so the app can show what each suit really earns.
+
+1. **A cost on every step** (new columns on `order_tasks`: `cost`, `cost_note`):
+   - Labour: what the person is paid for that step (e.g. handwork ₹1,200).
+   - Materials: on the *Collect materials* step, or as a separate **"Other costs"** line on the order (fabric,
+     lace, buttons, dyeing, outside work).
+   - **Usual prices:** each speciality can have a default price (Settings), filled in when the step is added and
+     changeable per suit.
+2. **Per suit (order page, owner only):**
+   - Price (the bill's final price, or the estimate until billed) − costs of all steps − other costs
+     = **profit on this suit**, with each cost listed.
+3. **Reports (owner only):**
+   - Monthly / yearly: **costs**, and **profit = money received − step costs − other costs − salaries**.
+   - Which kinds of suit / work earn the most, and cost per speciality per month.
+4. **Paying people per step** (optional, depends on the question below):
+   - "To pay" list per person: their finished steps and the amount, with "Mark paid" and the date.
+   - Workers can see what they've earned for their own steps, but never the suit's price.
+5. **Who sees what:** costs and profit are owner only, like earnings. Workers only see their own pay.
+
+**To decide before building:**
+- Are people paid **per step** (piece rate), a **monthly salary**, or both? If someone is on a salary, their
+  steps shouldn't also be counted as a cost, or their pay is counted twice. One option: a "paid per step" tick
+  per person on the Team page.
+- Are materials bought per suit (cost on that suit), or in bulk each month (a monthly expense instead)?
+- Should old suits get costs, or only new ones from now on?
+
+✅ **Done when:** opening a suit shows its costs and its profit, and the monthly review shows profit after all
+costs, not only salaries.
+
 ### Later ideas
 See section 9. Each one can become a small phase of its own.
 
@@ -649,7 +747,7 @@ They are ordered by value for the effort involved.
 | # | Idea | Why | Effort |
 |---|---|---|---|
 | 1 | **Show the scanned page next to the fields** while reviewing an upload | The uploader can compare the handwriting with what Gemini read, instead of guessing. The backend already has a page-to-image endpoint (`/convert-pdf-to-image`). | Small |
-| 2 | **Save measurements per customer** and reuse them on new orders | The most common feature in tailoring apps (e.g. Tailo360, Boutique Manager). Repeat customers don't need to be measured from scratch, and only the measurements that changed are updated. | Medium |
+| 2 | **Save measurements per customer** and reuse them on new orders — 📝 planned as Phase 6 | The most common feature in tailoring apps (e.g. Tailo360, Boutique Manager). Repeat customers don't need to be measured from scratch, and only the measurements that changed are updated. | Medium |
 | 3 | **Trial / fitting dates** on orders and on the calendar | Boutiques plan around trials, and tools like Boutique Manager track trial dates separately from delivery. | Small (part of Phase 3) |
 | 4 | **Share PDFs from Notewise straight into the app** | Once the app is installed on the phone, Android's *Share* menu can list "Fab_art" (Web Share Target API, Chrome on Android 76+). Share the note and it opens the upload screen with the PDF already attached. This doesn't work on iPhone. | Medium |
 | 5 | **Send the bill as an image or PDF on WhatsApp**, with a **UPI payment link / QR** | This fits payment step 2. The customer gets a neat bill and can pay in one tap. A UPI `upi://pay` link and a QR code are free, with no payment gateway needed. | Small–medium |

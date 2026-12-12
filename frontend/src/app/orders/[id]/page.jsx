@@ -15,6 +15,7 @@ import {
   MessageCircle,
   Pencil,
   Phone,
+  Ruler,
   Scissors,
   Trash2,
   TriangleAlert,
@@ -24,6 +25,7 @@ import { PaymentSteps } from "../../../components/Bills";
 import { LateChip, ProgressBar, StageChip, WorkSection } from "../../../components/Work";
 import { ContentStageChip, ReelBadge } from "../../../components/Content";
 import { OrderPhotos } from "../../../components/Photos";
+import { OrderParts } from "../../../components/Parts";
 import { sortFinishedFirst } from "../../../lib/photos";
 import { isLate, isOpen } from "../../../lib/work";
 import {
@@ -131,7 +133,7 @@ function OrderDetailContent() {
   const canEdit = useCan("editOrders");
   const canDelete = useCan("deleteOrders");
   const seeMoney = useCan("money");
-  const canAssign = useCan("team");
+  const canAssign = useCan("assign");
   const seeContent = useCan("contentView");
   const planContent = useCan("contentEdit");
   const setOkToPost = useCan("okToPost");
@@ -335,6 +337,12 @@ function OrderDetailContent() {
         {((order.photos || []).length > 0 || canEdit) && (
           <Section icon={Images} title={t("photo.section")} id="photos">
             <OrderPhotos order={order} canEdit={canEdit} />
+          </Section>
+        )}
+
+        {((order.items || []).length > 0 || canEdit) && (
+          <Section icon={Ruler} title={t("parts.title")} id="parts">
+            <OrderParts order={order} canEdit={canEdit} />
           </Section>
         )}
 

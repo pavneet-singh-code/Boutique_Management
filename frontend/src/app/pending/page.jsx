@@ -20,6 +20,7 @@ import { useI18n } from "../../lib/i18n";
 import { formatDate } from "../../lib/orders";
 import { useOrders } from "../../lib/useOrders";
 import { pendingGroups } from "../../lib/work";
+import { useCan } from "../../lib/roles";
 
 function Group({ icon: Icon, tone, title, help, orders, rightText }) {
   if (orders.length === 0) return null;
@@ -46,8 +47,10 @@ export default function PendingPage() {
   const { t, locale } = useI18n();
   const { orders, ready, loading, error, reload } = useOrders();
   const groups = useMemo(() => pendingGroups(orders), [orders]);
-  const readyUnbilled = groups.ready.filter((o) => !o.bill_id);
-  const readyBilled = groups.ready.filter((o) => o.bill_id);
+  // Without money (boutique manager) there is no "not billed yet": just "ready".
+  const seeMoney = useCan("money");
+  const readyUnbilled = seeMoney ? groups.ready.filter((o) => !o.bill_id) : [];
+  const readyBilled = seeMoney ? groups.ready.filter((o) => o.bill_id) : groups.ready;
   const total =
     groups.late.length + groups.unassigned.length + groups.soon.length + groups.ready.length;
 

@@ -15,9 +15,11 @@ from sqlalchemy import DateTime, inspect, text
 import models  # noqa: F401  (registers every table on Base.metadata)
 from database import Base
 
-SUPPORTED_REVISIONS = ("0006", "0007", "0008")
+# 0009 = dress parts and measurements; 0008 (unique order numbers) comes after it.
+# Older databases: upgrade them first (`alembic upgrade 0009`), then copy.
+SUPPORTED_REVISIONS = ("0009", "0008")
 # Tables that a database at this version doesn't have yet.
-TABLES_ADDED_AFTER = {"0006": {"order_photos"}}
+TABLES_ADDED_AFTER = {}
 BATCH = 500
 
 

@@ -528,6 +528,16 @@ export const saveSalaries = (month, entries) =>
   request(`/salaries/${month}`, { method: "PUT", body: { entries } });
 export const getSalaryYear = (year) => request(`/salaries?year=${year}`);
 
+/* ---------------- Dress parts and measurements ---------------- */
+
+/** Every part (suit, salwar…) with its measurements; the same for everyone. */
+export const getParts = () => request("/parts");
+/** Owner: their own parts, and extra measurements for any part. */
+export const saveParts = (data) => request("/parts", { method: "PUT", body: data });
+/** A customer's measurement sets, newest first. */
+export const getCustomerMeasurements = (customerId) => request(`/customers/${customerId}/measurements`);
+export const deleteMeasurements = (id) => request(`/measurements/${id}`, { method: "DELETE" });
+
 /** Owner: how much of the free database / photo plans is used. */
 export const getStorageUsed = () => request("/admin/storage");
 

@@ -1,3 +1,5 @@
+import json
+
 from sqlalchemy import (
     Boolean,
     Column,
@@ -26,6 +28,12 @@ class Customer(Base):
 
     orders = relationship("Order", back_populates="customer")
     bills = relationship("Bill", back_populates="customer")
+    measurements = relationship(
+        "CustomerMeasurement",
+        back_populates="customer",
+        cascade="all, delete-orphan",
+        order_by="[CustomerMeasurement.taken_on.desc(), CustomerMeasurement.id.desc()]",
+    )
 
 
 class Bill(Base):
@@ -108,6 +116,15 @@ class Order(Base):
         back_populates="order",
         cascade="all, delete-orphan",
         order_by="OrderPhoto.id",
+        lazy="selectin",
+    )
+
+    # The parts of this order (suit, salwar, dupatta…), each with its measurements.
+    items = relationship(
+        "OrderItem",
+        back_populates="order",
+        cascade="all, delete-orphan",
+        order_by="[OrderItem.position, OrderItem.id]",
         lazy="selectin",
     )
 
@@ -206,7 +223,7 @@ class AppSetting(Base):
 
 # ---------------------------------------------------------------- Team
 
-ROLES = ("owner", "uploader", "worker", "social_media")
+ROLES = ("owner", "uploader", "manager", "worker", "social_media")
 
 # Employee colours: earthy and easy to tell apart, and never the status colours
 # (sage = ready, mustard = needs review, rust = late). Always shown with the
@@ -304,6 +321,8 @@ class OrderTask(Base):
     # When an unfinished step is moved to the next day, the first date is kept here.
     original_due_date = Column(Date, nullable=True)
     assigned_by = Column(Integer, ForeignKey("employees.id"), nullable=True)
+    # Which part of the order this step is for (e.g. stitching the salwar); empty = the whole order.
+    order_item_id = Column(Integer, ForeignKey("order_items.id", ondelete="SET NULL"), nullable=True, index=True)
     started_at = Column(DateTime(timezone=True), nullable=True)
     completed_at = Column(DateTime(timezone=True), nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
@@ -388,3 +407,85 @@ class OrderPhoto(Base):
     @property
     def bill_url(self):
         return photo_service.url(self.public_id, self.version, photo_service.BILL)
+
+
+# ---------------------------------------------------------------- Parts and measurements
+
+def _json(text, default):
+    try:
+        return json.loads(text) if text else default
+    except ValueError:
+        return default
+
+
+class OrderItem(Base):
+    """One part of an order (suit, farshi salwar, lehenga…) with its own
+    measurements. The order keeps this copy even if the customer is measured
+    again later."""
+
+    __tablename__ = "order_items"
+
+    id = Column(Integer, primary_key=True, index=True)
+    order_id = Column(Integer, ForeignKey("orders.id", ondelete="CASCADE"), nullable=False, index=True)
+    part = Column(String, nullable=False)  # see parts.py, e.g. "farshi_salwar"
+    position = Column(Integer, nullable=False, default=0)
+    unit = Column(String, nullable=False, default="in")  # in | cm
+    values_json = Column("measurements", Text, nullable=True)  # {"length": "40", ...}
+    extras_json = Column("extra_measurements", Text, nullable=True)  # [{"label": ..., "value": ...}]
+    note = Column(Text, nullable=True)
+    # Which saved measurement set it was filled from (if any), to show "from 12 Oct".
+    from_measurement_id = Column(Integer, ForeignKey("customer_measurements.id", ondelete="SET NULL"), nullable=True)
+    updated_by = Column(Integer, ForeignKey("employees.id"), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+    order = relationship("Order", back_populates="items")
+    from_measurement = relationship("CustomerMeasurement", foreign_keys=[from_measurement_id])
+
+    @property
+    def values(self):
+        return _json(self.values_json, {})
+
+    @property
+    def extras(self):
+        return _json(self.extras_json, [])
+
+    @property
+    def measured_on(self):
+        return self.from_measurement.taken_on if self.from_measurement else None
+
+
+class CustomerMeasurement(Base):
+    """A customer's measurements for one kind of part, as taken on a day.
+    The newest one per part fills in the next order's card for that part."""
+
+    __tablename__ = "customer_measurements"
+
+    id = Column(Integer, primary_key=True, index=True)
+    customer_id = Column(Integer, ForeignKey("customers.id", ondelete="CASCADE"), nullable=False, index=True)
+    part = Column(String, nullable=False)
+    unit = Column(String, nullable=False, default="in")
+    values_json = Column("measurements", Text, nullable=True)
+    extras_json = Column("extra_measurements", Text, nullable=True)
+    note = Column(Text, nullable=True)
+    taken_on = Column(Date, nullable=False)
+    taken_by = Column(Integer, ForeignKey("employees.id"), nullable=True)
+    # The order it was taken for (if any) - kept even if that order is deleted.
+    order_id = Column(Integer, ForeignKey("orders.id", ondelete="SET NULL"), nullable=True)
+    order_number = Column(String, nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+    customer = relationship("Customer", back_populates="measurements")
+    taker = relationship("Employee")
+
+    @property
+    def values(self):
+        return _json(self.values_json, {})
+
+    @property
+    def extras(self):
+        return _json(self.extras_json, [])
+
+    @property
+    def taken_by_name(self):
+        return self.taker.name if self.taker else None

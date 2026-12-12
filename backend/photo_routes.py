@@ -8,7 +8,7 @@ import activity
 import models
 import photos
 import schemas
-from auth import STAFF
+from auth import EDITORS
 from database import get_db
 
 router = APIRouter(prefix="/api/v1", tags=["photos"])
@@ -42,7 +42,7 @@ def _photo_or_404(db, photo_id):
 
 
 @router.post("/orders/{order_id}/photos/upload-signature")
-def photo_upload_signature(order_id: int, db: Session = Depends(get_db), user=Depends(STAFF)):
+def photo_upload_signature(order_id: int, db: Session = Depends(get_db), user=Depends(EDITORS)):
     """Permission for the phone to upload one picture for this order to Cloudinary."""
     if not photos.enabled():
         _not_configured()
@@ -60,7 +60,7 @@ def photo_upload_signature(order_id: int, db: Session = Depends(get_db), user=De
 
 
 @router.post("/orders/{order_id}/photos", response_model=schemas.PhotoOut)
-def add_photo(order_id: int, data: schemas.PhotoCreate, db: Session = Depends(get_db), user=Depends(STAFF)):
+def add_photo(order_id: int, data: schemas.PhotoCreate, db: Session = Depends(get_db), user=Depends(EDITORS)):
     """Saves a picture the phone has just uploaded to Cloudinary."""
     if not photos.enabled():
         _not_configured()
@@ -107,7 +107,7 @@ def add_photo(order_id: int, data: schemas.PhotoCreate, db: Session = Depends(ge
 
 
 @router.patch("/photos/{photo_id}", response_model=schemas.PhotoOut)
-def update_photo(photo_id: int, data: schemas.PhotoUpdate, db: Session = Depends(get_db), user=Depends(STAFF)):
+def update_photo(photo_id: int, data: schemas.PhotoUpdate, db: Session = Depends(get_db), user=Depends(EDITORS)):
     photo = _photo_or_404(db, photo_id)
     values = data.model_dump(exclude_unset=True)
     if "note" in values:
@@ -128,7 +128,7 @@ def update_photo(photo_id: int, data: schemas.PhotoUpdate, db: Session = Depends
 
 
 @router.delete("/photos/{photo_id}")
-def delete_photo(photo_id: int, db: Session = Depends(get_db), user=Depends(STAFF)):
+def delete_photo(photo_id: int, db: Session = Depends(get_db), user=Depends(EDITORS)):
     photo = _photo_or_404(db, photo_id)
     order = photo.order
     removed = photos.delete(photo.public_id)

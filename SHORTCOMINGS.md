@@ -3,7 +3,7 @@
 The list of things that don't work well yet. We'll work through it next week.
 Tick a box (`[x]`) when something is done.
 
-**Last updated:** 3 Dec 2026
+**Last updated:** 7 Dec 2026
 
 ---
 
@@ -30,7 +30,12 @@ One line is enough. Screenshots help.
 - [ ] **Order numbers aren't locked as unique yet.** Fix the duplicates and the missing number on
   **Settings → Order number check** until it says "All clear". Then run the last database upgrade (`0008`).
 - [ ] **Old orders still ask "Were these delivered?"** Answer them on Home or Pending.
-- [ ] **No saved measurements per customer.** Every order starts from scratch (ROADMAP section 9, idea 2).
+- [x] **No saved measurements per customer.** Solved by **Phase 6**: every order has parts (suit, salwar,
+  lehenga…), each with its own measurement card, remembered per customer. Live once `alembic upgrade 0009` is run.
+- [x] **No boutique manager role** to give out and check the work. Added in **Phase 6**.
+- [ ] **The order scanner doesn't read measurements.** Measurements on the paper form are typed in by hand for now.
+- [ ] **No cost per step, so no profit per suit.** Profit today is only money received − salaries. Planned as
+  **Phase 7** in ROADMAP.md (cost on every step, profit per suit and per month).
 - [ ] **When checking a scanned order, the scanned page isn't shown next to the fields**
   (ROADMAP section 9, idea 1).
 

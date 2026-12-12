@@ -32,6 +32,7 @@ import { useResource } from "../lib/useResource";
 import { STAGES, TASK_TYPES, TEMPLATES, daysPushed, isLate } from "../lib/work";
 import { Button, ConfirmDialog, EmployeeAvatar, Notice, cx } from "./ui";
 import { PhotoStrip } from "./Photos";
+import { PartsView, findPart, partName, usePartsCatalog } from "./Parts";
 import { sortForWork } from "../lib/photos";
 
 /* ---------------- Small pieces ---------------- */
@@ -180,10 +181,18 @@ function PersonPicker({ step, value, onChange, people }) {
 /* ---------------- Add one step ---------------- */
 
 function AddStepForm({ order, people, onDone, onCancel }) {
-  const { t, tError } = useI18n();
+  const { t, tError, locale } = useI18n();
   const deliver = parseDate(order.deliver_date);
   const defaultDue = deliver ? toISODate(new Date(deliver.getTime() - 86_400_000)) : "";
-  const [form, setForm] = useState({ task: "cutting", employee_id: null, due_date: defaultDue, note: "" });
+  const catalog = usePartsCatalog();
+  const items = order.items || [];
+  const [form, setForm] = useState({
+    task: "cutting",
+    employee_id: null,
+    order_item_id: null,
+    due_date: defaultDue,
+    note: "",
+  });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -223,6 +232,30 @@ function AddStepForm({ order, people, onDone, onCancel }) {
           ))}
         </div>
       </div>
+      {items.length > 0 && (
+        <div>
+          <p className="text-[13px] font-medium text-ink-2">{t("parts.forPart")}</p>
+          <div className="mt-1.5 flex flex-wrap gap-2">
+            {[null, ...items.map((item) => item.id)].map((itemId) => {
+              const item = items.find((it) => it.id === itemId);
+              return (
+                <button
+                  key={itemId ?? "all"}
+                  type="button"
+                  aria-pressed={form.order_item_id === itemId}
+                  onClick={() => setForm({ ...form, order_item_id: itemId })}
+                  className={cx(
+                    "h-9 rounded-full px-3.5 text-sm transition",
+                    form.order_item_id === itemId ? "bg-ink font-medium text-white" : "bg-card text-ink-2"
+                  )}
+                >
+                  {item ? partName(findPart(catalog, item.part), locale) : t("parts.wholeOrder")}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
       <div>
         <p className="mb-1.5 text-[13px] font-medium text-ink-2">{t("work.who")}</p>
         <PersonPicker
@@ -263,8 +296,10 @@ function AddStepForm({ order, people, onDone, onCancel }) {
 
 /* ---------------- One step of the plan ---------------- */
 
-function StepRow({ task, index, count, canAssign, people, onMove }) {
-  const { t, tError } = useI18n();
+function StepRow({ task, index, count, canAssign, people, onMove, items = [] }) {
+  const { t, tError, locale } = useI18n();
+  const catalog = usePartsCatalog();
+  const forItem = task.order_item_id ? items.find((item) => item.id === task.order_item_id) : null;
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const [choosing, setChoosing] = useState(false);
@@ -300,6 +335,11 @@ function StepRow({ task, index, count, canAssign, people, onMove }) {
         <div className="min-w-0 flex-1">
           <p className="flex flex-wrap items-center gap-2 text-[15px] font-medium text-ink">
             {t(`task.${task.task}`)}
+            {forItem && (
+              <span className="rounded-full bg-card-2 px-2 py-0.5 text-xs font-medium text-ink-2">
+                {partName(findPart(catalog, forItem.part), locale)}
+              </span>
+            )}
             <TaskStatusChip status={task.status} />
             {task.status !== "done" && <PushedChip task={task} />}
           </p>
@@ -541,6 +581,7 @@ export function WorkSection({ order, canEdit, canAssign, canBill }) {
                 canAssign={canAssign}
                 people={people}
                 onMove={move}
+                items={order.items || []}
               />
             ))}
           </ol>
@@ -639,6 +680,12 @@ export function TaskCard({ task, onChanged }) {
       </p>
       {/* What to make: design and fabric photos first. */}
       <PhotoStrip photos={sortForWork(order.photos)} size={64} max={4} className="mt-3" />
+      {/* Measurements: of this step's part, or of every part. */}
+      <PartsView
+        items={order.items || []}
+        onlyId={(order.items || []).some((item) => item.id === task.order_item_id) ? task.order_item_id : null}
+        className="mt-3"
+      />
       {task.note && <p className="mt-2 text-[15px] text-ink-2">📝 {task.note}</p>}
 
       <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm text-ink-2">

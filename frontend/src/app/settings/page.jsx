@@ -10,6 +10,7 @@ import {
   DatabaseBackup,
   Download,
   Hash,
+  Ruler,
   ImageOff,
   Languages,
   BriefcaseBusiness,
@@ -138,6 +139,12 @@ export default function SettingsPage() {
         )}
 
         {can(role, "boutiqueSettings") && <BoutiqueDetails />}
+
+        {can(role, "boutiqueSettings") && (
+          <Card className="divide-y divide-line overflow-hidden rounded-none border-x-0 md:rounded-2xl md:border-x">
+            <Row icon={Ruler} title={t("partsSet.title")} help={t("partsSet.subtitle")} href="/parts" />
+          </Card>
+        )}
 
         <Card className="divide-y divide-line overflow-hidden rounded-none border-x-0 md:rounded-2xl md:border-x">
           {can(role, "customers") && (

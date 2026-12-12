@@ -94,7 +94,7 @@ const ALL_TABS = {
     label: "tab.settings",
     path: "/settings",
     icon: Settings,
-    match: ["/settings", "/export-orders", "/team", "/activity", "/monthly-review", "/yearly-review", "/customers"],
+    match: ["/settings", "/export-orders", "/team", "/activity", "/monthly-review", "/yearly-review", "/customers", "/parts"],
   },
   myWork: { label: "tab.myWork", path: "/my-work", icon: BriefcaseBusiness, match: ["/my-work"] },
   profile: {
@@ -108,6 +108,7 @@ const ALL_TABS = {
 const TABS_BY_ROLE = {
   owner: ["home", "orders", "pending", "calendar", "settings"],
   uploader: ["home", "orders", "pending", "calendar", "settings"],
+  manager: ["pending", "orders", "calendar", "profile"],
   social_media: ["plan", "orders", "myWork", "profile"],
   worker: ["myWork", "calendar", "profile"],
 };

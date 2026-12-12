@@ -91,5 +91,9 @@ def require_roles(*roles):
 # Who may do what (see ROADMAP.md, section 4)
 OWNER = require_roles("owner")
 STAFF = require_roles("owner", "uploader")  # orders, customers, uploads, payments
-VIEWERS = require_roles("owner", "uploader", "social_media")  # can look at orders
+VIEWERS = require_roles("owner", "uploader", "manager", "social_media")  # can look at orders
+# Change order details, parts and measurements (no money for the manager).
+EDITORS = require_roles("owner", "uploader", "manager")
+# Plan each suit's steps and give them out (owner and boutique manager).
+ASSIGNERS = require_roles("owner", "manager")
 ANYONE = get_current_user

@@ -29,10 +29,11 @@ from pdf_processor import (
 )
 from vision_service import extract_order_from_image
 import activity
-from auth import OWNER, STAFF, VIEWERS
+from auth import EDITORS, OWNER, STAFF, VIEWERS
 from auth_routes import router as auth_router
 from customer_routes import router as customer_router
 from salary_routes import router as salary_router
+from measurement_routes import router as measurement_router, save_items
 from employee_routes import router as employee_router
 from work_routes import roll_over_tasks, router as work_router, set_stage
 from content_routes import router as content_router
@@ -43,8 +44,8 @@ from photo_routes import delete_order_photos, router as photo_router
 # DATABASE VERSION CHECK
 # Tables are created / changed by migrations, not on startup:
 #   cd backend && alembic upgrade head
-# The app needs at least migration 0007 (photos on orders).
-# 0008 (unique order numbers) runs once duplicates are fixed in the app.
+# The app needs at least migration 0009 (dress parts and measurements).
+# 0008 (unique order numbers) comes after it, once duplicates are fixed in the app.
 # ---------------------------------------------------------
 
 def current_migration():
@@ -56,15 +57,15 @@ def current_migration():
 
 DB_REVISION = current_migration()
 
-if DB_REVISION not in ("0007", "0008"):
+if DB_REVISION not in ("0009", "0008"):
     if IS_SQLITE:
         raise RuntimeError(
             "The database needs to be upgraded. Back up boutique.db, then run "
-            "'alembic upgrade head' in the backend folder and reload the app."
+            "'alembic upgrade 0009' in the backend folder and reload the app."
         )
     raise RuntimeError(
-        f"The Postgres database is at version {DB_REVISION!r}, not 0007/0008. Run "
-        "'alembic upgrade head' with DATABASE_URL set to it; if it is new and empty, "
+        f"The Postgres database is at version {DB_REVISION!r}, not 0009/0008. Run "
+        "'alembic upgrade 0009' with DATABASE_URL set to it; if it is new and empty, "
         "fill it first with: python migrate_to_postgres.py path/to/boutique.db"
     )
 
@@ -98,6 +99,9 @@ app.include_router(photo_router)
 
 # Monthly salaries, for profit in the reports (owner only)
 app.include_router(salary_router)
+
+# Dress parts and measurements
+app.include_router(measurement_router)
 
 
 # CORS
@@ -158,14 +162,25 @@ MONEY_FIELDS = (
 )
 
 
+# Things the boutique manager may not change (money is the owner's / uploader's).
+PAYMENT_INPUTS = ("advance_amount", "advance_date", "estimated_total", "paid_in_full", "paid_total", "paid_on")
+
+
 def for_viewer(order, user):
+    """No money for the social media person and the boutique manager; the
+    social media person doesn't get phone numbers either."""
     data = schemas.OrderResponse.model_validate(order)
-    if user.role != "social_media":
+    if user.role not in ("social_media", "manager"):
         return data
     hidden = {field: None for field in MONEY_FIELDS}
-    hidden.update(received=0, contact_number=None, payment_state="none")
-    if data.customer:
-        hidden["customer"] = data.customer.model_copy(update={"phone": None})
+    hidden.update(
+        received=0, payment_state="none", advance_date=None, billed_date=None,
+        final_payment_date=None, bill_id=None, bill_number=None, bill_status=None,
+    )
+    if user.role == "social_media":
+        hidden["contact_number"] = None
+        if data.customer:
+            hidden["customer"] = data.customer.model_copy(update={"phone": None})
     return data.model_copy(update=hidden)
 
 
@@ -349,7 +364,7 @@ async def analyze_order_pdf(
 def bulk_save_orders(
     orders: List[schemas.OrderCreate],
     db: Session = Depends(get_db),
-    current_user: models.Employee = Depends(STAFF)
+    current_user: models.Employee = Depends(EDITORS)
 ):
     """
     Saves reviewed orders to SQLite.
@@ -391,6 +406,11 @@ def bulk_save_orders(
         for order in orders:
             values = order.model_dump()
             paid = (values.pop("paid_in_full"), values.pop("paid_total"), values.pop("paid_on"))
+            values.pop("items", None)
+            if current_user.role == "manager":  # no money for the boutique manager
+                paid = (False, None, None)
+                for field in PAYMENT_INPUTS:
+                    values.pop(field, None)
             customer = services.resolve_customer(
                 db,
                 customer_id=values.pop("customer_id"),
@@ -402,6 +422,8 @@ def bulk_save_orders(
                 services.set_paid_in_full(db_order, True, paid[1], paid[2])
             db.add(db_order)
             db.flush()
+            if order.items:
+                save_items(db, current_user, db_order, order.items)
             activity.log(
                 db, current_user, "order", db_order.id, "created",
                 label=activity.order_label(db_order),
@@ -419,6 +441,10 @@ def bulk_save_orders(
             db.refresh(order)
 
         return saved_orders
+
+    except HTTPException:
+        db.rollback()
+        raise
 
     except IntegrityError:
         db.rollback()
@@ -716,7 +742,7 @@ def update_order_field(
     order_id: int,
     order_update: schemas.OrderUpdate,
     db: Session = Depends(get_db),
-    current_user: models.Employee = Depends(STAFF)
+    current_user: models.Employee = Depends(EDITORS)
 ):
     """Updates one or multiple fields for a saved order."""
 
@@ -736,6 +762,11 @@ def update_order_field(
     update_data = order_update.model_dump(
         exclude_unset=True
     )
+    items = order_update.items if "items" in update_data else None
+    update_data.pop("items", None)
+    if current_user.role == "manager":
+        for field in PAYMENT_INPUTS:
+            update_data.pop(field, None)
 
     if "order_number" in update_data and not update_data["order_number"]:
         raise HTTPException(
@@ -786,6 +817,8 @@ def update_order_field(
         )
     if new_status:
         set_stage(db, current_user, db_order, new_status)
+    if items is not None:
+        save_items(db, current_user, db_order, items)
 
     try:
         db.commit()
@@ -801,7 +834,7 @@ def update_order_field(
         )
     db.refresh(db_order)
 
-    return db_order
+    return for_viewer(db_order, current_user)
 
 
 # 10. Delete an order

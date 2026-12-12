@@ -139,6 +139,104 @@ def _clean_order_input(data, partial):
 
 # ---------------------------------------------------------------- Orders
 
+# ---------------------------------------------------------------- Parts and measurements
+
+Unit = Literal["in", "cm"]
+
+
+class ExtraMeasurement(BaseModel):
+    label: str = Field(max_length=60)
+    value: str = Field(max_length=20)
+
+
+class OrderItemIn(BaseModel):
+    id: Optional[int] = None  # an existing part of this order
+    part: str = Field(min_length=1, max_length=40)
+    unit: Unit = "in"
+    values: Dict[str, Optional[str]] = {}
+    extras: List[ExtraMeasurement] = []
+    note: Optional[str] = Field(None, max_length=500)
+    # The saved measurement set it was filled from (when picked from the customer's history).
+    from_measurement_id: Optional[int] = None
+
+
+class OrderItemOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    order_id: int
+    part: str
+    position: int = 0
+    unit: str = "in"
+    values: Dict[str, str] = {}
+    extras: List[ExtraMeasurement] = []
+    note: Optional[str] = None
+    from_measurement_id: Optional[int] = None
+    measured_on: Optional[date] = None
+    updated_at: Optional[datetime] = None
+
+
+class MeasurementIn(BaseModel):
+    part: str = Field(min_length=1, max_length=40)
+    unit: Unit = "in"
+    values: Dict[str, Optional[str]] = {}
+    extras: List[ExtraMeasurement] = []
+    note: Optional[str] = Field(None, max_length=500)
+    taken_on: Optional[date] = None
+
+
+class MeasurementOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    customer_id: int
+    part: str
+    unit: str = "in"
+    values: Dict[str, str] = {}
+    extras: List[ExtraMeasurement] = []
+    note: Optional[str] = None
+    taken_on: date
+    taken_by_name: Optional[str] = None
+    order_id: Optional[int] = None
+    order_number: Optional[str] = None
+    created_at: Optional[datetime] = None
+
+
+class PartField(BaseModel):
+    key: str = Field(pattern=r"^[a-z0-9_]{1,40}$")
+    en: str = Field(min_length=1, max_length=40)
+    hi: str = Field("", max_length=40)
+
+
+class PartFieldOut(PartField):
+    extra: bool = False  # added by the owner (not part of the built-in list)
+
+
+class PartDef(BaseModel):
+    key: str = Field(pattern=r"^[a-z0-9_]{1,40}$")
+    en: str = Field(min_length=1, max_length=60)
+    hi: str = Field("", max_length=60)
+    fields: List[PartField] = []
+
+
+class PartOut(PartDef):
+    builtin: bool = False
+    fields: List[PartFieldOut] = []
+
+
+class PartsCatalog(BaseModel):
+    units: List[str]
+    parts: List[PartOut]
+    measurements: List[PartField] = []  # the standard ones, to build a new part from
+
+
+class PartsCustom(BaseModel):
+    """The owner's own parts, and extra measurements added to any part."""
+
+    custom: List[PartDef] = []
+    extra: Dict[str, List[PartField]] = {}
+
+
 class OrderCreate(BaseModel):
     filename: Optional[str] = None
     order_number: Optional[str] = None
@@ -159,6 +257,9 @@ class OrderCreate(BaseModel):
     paid_in_full: Optional[bool] = None
     paid_total: Optional[int] = Field(None, ge=0)
     paid_on: Optional[date] = None
+    # The parts of the order with their measurements. On update, the list
+    # replaces the order's parts (send each kept part with its id).
+    items: Optional[List["OrderItemIn"]] = None
 
     @model_validator(mode="before")
     @classmethod
@@ -189,6 +290,9 @@ class OrderUpdate(BaseModel):
     paid_in_full: Optional[bool] = None
     paid_total: Optional[int] = Field(None, ge=0)
     paid_on: Optional[date] = None
+    # The parts of the order with their measurements. On update, the list
+    # replaces the order's parts (send each kept part with its id).
+    items: Optional[List["OrderItemIn"]] = None
 
     @model_validator(mode="before")
     @classmethod
@@ -284,6 +388,7 @@ class OrderResponse(BaseModel):
     ok_to_post: bool = False
     content: List["ContentBrief"] = []
     photos: List[PhotoOut] = []
+    items: List[OrderItemOut] = []
 
     needs_review: bool = False
     import_notes: Optional[str] = None
@@ -409,7 +514,7 @@ class AppSettings(BaseModel):
 # ---------------------------------------------------------------- Team
 
 
-Role = Literal["owner", "uploader", "worker", "social_media"]
+Role = Literal["owner", "uploader", "manager", "worker", "social_media"]
 
 
 Speciality = Literal["materials", "cutting", "machine", "handwork", "stitching", "final_check", "social_media"]
@@ -523,6 +628,7 @@ class TaskOut(BaseModel):
     employee: Optional[EmployeeBrief] = None
     position: int = 0
     task: str
+    order_item_id: Optional[int] = None  # the part this step is for
     note: Optional[str] = None
     status: str
     due_date: Optional[date] = None
@@ -534,6 +640,7 @@ class TaskOut(BaseModel):
 
 class TaskCreate(BaseModel):
     employee_id: Optional[int] = None
+    order_item_id: Optional[int] = None
     task: TaskType
     due_date: Optional[date] = None
     note: Optional[str] = None
@@ -541,6 +648,7 @@ class TaskCreate(BaseModel):
 
 class TaskUpdate(BaseModel):
     employee_id: Optional[int] = None
+    order_item_id: Optional[int] = None
     task: Optional[TaskType] = None
     due_date: Optional[date] = None
     note: Optional[str] = None
@@ -561,6 +669,7 @@ class WorkOrder(BaseModel):
     progress: int
     current_step: Optional[str] = None
     photos: List[PhotoOut] = []
+    items: List[OrderItemOut] = []  # parts and measurements (no money)
 
 
 class WaitingStep(BaseModel):

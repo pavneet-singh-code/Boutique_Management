@@ -18,6 +18,7 @@ import AppShell, { HeaderIconButton } from "../../../components/AppShell";
 import { BillStatus } from "../../../components/Bills";
 import { SuitThumb } from "../../../components/OrderRows";
 import CustomerPayments from "../../../components/CustomerPayments";
+import { CustomerMeasurements } from "../../../components/Parts";
 import { StageChip } from "../../../components/Work";
 import { Avatar, Card, Chip, EmptyState, ErrorBox, SectionTitle, Spinner, cx } from "../../../components/ui";
 import { getCustomer, orderPath } from "../../../lib/api";
@@ -250,7 +251,10 @@ export default function CustomerPage() {
           )}
         </section>
 
-        {/* Notes & measurements */}
+        {/* Measurements for each kind of part */}
+        <CustomerMeasurements customerId={customer.id} />
+
+        {/* Notes */}
         <Link
           href={`/customers/${customer.id}/info`}
           className="mx-4 flex items-start gap-3 rounded-3xl border border-white bg-card p-4 shadow-sm transition hover:bg-card-2 md:mx-0"
