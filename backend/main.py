@@ -19,9 +19,9 @@ from sqlalchemy.orm import Session, selectinload
 from starlette.background import BackgroundTask
 from typing import List
 
-import models, schemas, services
+import advances, models, schemas, services
 import photos as photo_service
-from database import IS_SQLITE, engine, get_db, make_engine
+from database import IS_SQLITE, SessionLocal, engine, get_db, make_engine
 from db_copy import copy_database
 from pdf_processor import (
     convert_all_pdf_pages_to_images,
@@ -44,7 +44,7 @@ from photo_routes import delete_order_photos, router as photo_router
 # DATABASE VERSION CHECK
 # Tables are created / changed by migrations, not on startup:
 #   cd backend && alembic upgrade head
-# The app needs at least migration 0009 (dress parts and measurements).
+# The app needs at least migration 0010 (advances for one or several suits).
 # 0008 (unique order numbers) comes after it, once duplicates are fixed in the app.
 # ---------------------------------------------------------
 
@@ -57,17 +57,22 @@ def current_migration():
 
 DB_REVISION = current_migration()
 
-if DB_REVISION not in ("0009", "0008"):
+if DB_REVISION not in ("0010", "0008"):
     if IS_SQLITE:
         raise RuntimeError(
             "The database needs to be upgraded. Back up boutique.db, then run "
-            "'alembic upgrade 0009' in the backend folder and reload the app."
+            "'alembic upgrade 0010' in the backend folder and reload the app."
         )
     raise RuntimeError(
-        f"The Postgres database is at version {DB_REVISION!r}, not 0009/0008. Run "
-        "'alembic upgrade 0009' with DATABASE_URL set to it; if it is new and empty, "
+        f"The Postgres database is at version {DB_REVISION!r}, not 0010/0008. Run "
+        "'alembic upgrade 0010' with DATABASE_URL set to it; if it is new and empty, "
         "fill it first with: python migrate_to_postgres.py path/to/boutique.db"
     )
+
+
+# Advances saved by the previous version between the 0010 upgrade and this start.
+with SessionLocal() as _session:
+    advances.adopt_loose(_session)
 
 
 app = FastAPI(
@@ -164,6 +169,7 @@ MONEY_FIELDS = (
 
 # Things the boutique manager may not change (money is the owner's / uploader's).
 PAYMENT_INPUTS = ("advance_amount", "advance_date", "estimated_total", "paid_in_full", "paid_total", "paid_on")
+ADVANCE_INPUTS = ("advance_amount", "advance_date", "advance_order_ids", "advance_for_all_new")
 
 
 def for_viewer(order, user):
@@ -174,7 +180,7 @@ def for_viewer(order, user):
         return data
     hidden = {field: None for field in MONEY_FIELDS}
     hidden.update(
-        received=0, payment_state="none", advance_date=None, billed_date=None,
+        received=0, payment_state="none", advance_date=None, advances=[], billed_date=None,
         final_payment_date=None, bill_id=None, bill_number=None, bill_status=None,
     )
     if user.role == "social_media":
@@ -401,14 +407,16 @@ def bulk_save_orders(
         )
 
     saved_orders = []
+    money = []  # (order, its advance inputs, its paid-in-full inputs)
 
     try:
         for order in orders:
             values = order.model_dump()
             paid = (values.pop("paid_in_full"), values.pop("paid_total"), values.pop("paid_on"))
             values.pop("items", None)
+            advance = {field: values.pop(field) for field in ADVANCE_INPUTS}
             if current_user.role == "manager":  # no money for the boutique manager
-                paid = (False, None, None)
+                paid, advance = (False, None, None), {}
                 for field in PAYMENT_INPUTS:
                     values.pop(field, None)
             customer = services.resolve_customer(
@@ -418,12 +426,28 @@ def bulk_save_orders(
                 phone=values.get("contact_number"),
             )
             db_order = models.Order(**values, customer_id=customer.id if customer else None)
-            if paid[0]:
-                services.set_paid_in_full(db_order, True, paid[1], paid[2])
             db.add(db_order)
             db.flush()
+            money.append((db_order, advance, paid))
             if order.items:
                 save_items(db, current_user, db_order, order.items)
+            saved_orders.append(db_order)
+
+        # Advances once every suit exists: one can be for several of them.
+        for db_order, advance, _paid in money:
+            if not advance.get("advance_amount"):
+                continue
+            ids = [db_order.id, *advance["advance_order_ids"]]
+            if advance["advance_for_all_new"] and db_order.customer_id:
+                ids += [o.id for o in saved_orders if o.customer_id == db_order.customer_id]
+            advances.create(
+                db, current_user, advances.check_orders(db, ids),
+                advance["advance_amount"], advance["advance_date"],
+            )
+        for db_order, _advance, paid in money:
+            if paid[0]:
+                services.set_paid_in_full(db_order, True, paid[1], paid[2])
+                advances.rebalance(db, [db_order])
             activity.log(
                 db, current_user, "order", db_order.id, "created",
                 label=activity.order_label(db_order),
@@ -431,7 +455,6 @@ def bulk_save_orders(
                 file=db_order.filename,
                 paid_in_full=db_order.final_total if paid[0] else None,
             )
-            saved_orders.append(db_order)
 
         # Commit everything together
         db.commit()
@@ -804,8 +827,19 @@ def update_order_field(
     paid_on = update_data.pop("paid_on", None)
     tracked = list(update_data.keys()) + (list(services.PAID_FIELDS) if paid is not None else [])
     before = activity.snapshot(db_order, tracked)
+    advance = {f: update_data.pop(f) for f in ("advance_amount", "advance_date") if f in update_data}
+    if "customer_id" in update_data and update_data["customer_id"] != db_order.customer_id:
+        if any(len(link.advance.links) > 1 for link in db_order.advance_links):
+            services.conflict(
+                "advance_shared_customer",
+                "This suit shares an advance with other suits. Take it off that advance first.",
+            )
+        for link in db_order.advance_links:
+            link.advance.customer_id = update_data["customer_id"]
     for key, value in update_data.items():
         setattr(db_order, key, value)
+    if advance:
+        advances.set_single(db, current_user, db_order, advance)
     if paid is not None:
         services.set_paid_in_full(db_order, paid, paid_total, paid_on)
     changed = activity.changes(before, activity.snapshot(db_order, tracked))
@@ -817,6 +851,8 @@ def update_order_field(
         )
     if new_status:
         set_stage(db, current_user, db_order, new_status)
+    if db_order.advance_links and (paid is not None or new_status or "estimated_total" in update_data):
+        advances.rebalance(db, [db_order])
     if items is not None:
         save_items(db, current_user, db_order, items)
 
@@ -866,7 +902,10 @@ def delete_order(
         photos=len(order.photos) or None,
     )
     delete_order_photos(order)
+    sharing = advances.release_order(db, order)
     db.delete(order)
+    if sharing:
+        advances.rebalance(db, sharing)
     db.commit()
 
     return {"message": "Order deleted successfully"}

@@ -104,7 +104,8 @@ export async function billImageFile(bill, settings, t, locale) {
   const rowH = withPictures ? 112 : 64;
   const photoSize = 84;
 
-  const extraRows = (bill.discount ? 1 : 0) + 3;
+  const advances = bill.advances || [];
+  const extraRows = (bill.discount ? 1 : 0) + 2 + advances.length;
   const H = 360 + bill.lines.length * rowH + extraRows * 52 + (qr ? 420 : 40) + 120;
 
   const canvas = document.createElement("canvas");
@@ -216,7 +217,12 @@ export async function billImageFile(bill, settings, t, locale) {
   };
   total(t("bills.subtotal"), formatMoney(bill.subtotal, locale));
   if (bill.discount) total(t("pay.discount"), `− ${formatMoney(bill.discount, locale)}`);
-  total(t("bills.lessAdvance"), `− ${formatMoney(bill.advance_total, locale)}`);
+  for (const advance of advances) {
+    const label = advance.received_on
+      ? t("bills.advanceOn", { date: formatDate(advance.received_on, locale) })
+      : t("bills.lessAdvance");
+    total(label, `− ${formatMoney(advance.used, locale)}`);
+  }
   total(t("bills.amountDue"), formatMoney(bill.amount_due, locale), true);
 
   // QR

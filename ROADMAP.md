@@ -3,7 +3,7 @@
 Planned features for the boutique management app, and the order we will build them in.
 Every phase ends with something that works and can be deployed on its own.
 
-**Status:** Phases 0–6 live (Render + Neon + Vercel) · Planned: Phase 7 (cost of each step and profit per suit), Phase 8 (one advance for several suits) · **Last updated:** 12 Dec 2026
+**Status:** Phases 0–6 live (Render + Neon + Vercel) · Phase 8 (one advance for several suits) built, needs database upgrade 0010 · Planned: Phase 7 (cost of each step and profit per suit) · **Last updated:** 19 Dec 2026
 
 ---
 
@@ -738,8 +738,14 @@ check…). This phase adds **what each step costs**, so the app can show what ea
 ✅ **Done when:** opening a suit shows its costs and its profit, and the monthly review shows profit after all
 costs, not only salaries.
 
-### Phase 8 — One advance for several suits — 📝 suggestion (not built yet)
-**The problem today:** the app keeps the advance **on each suit** (`advance_amount`, `advance_date`, section 3.2).
+### Phase 8 — One advance for several suits — ✅ built (needs database upgrade 0010)
+**As built:** advances are records in `advances` / `advance_orders`; `backend/advances.py` divides a shared
+advance so every rupee is counted once (`orders.advance_amount` / `advance_date` are only synced copies).
+Decided: the whole advance goes on the first bill and the rest moves to the next one; money above the bills shows
+as "extra paid" and can be used for a new suit by ticking it on the advance; cash / UPI is optional; on an upload,
+the advance is typed on one form with a tick for all her suits in that upload.
+
+**The problem before:** the app kept the advance **on each suit** (`advance_amount`, `advance_date`, section 3.2).
 But a customer often books several suits at once and pays **one advance for all of them**: e.g. Simran books
 3 suits on 2 Oct and pays ₹5,000. Today that ₹5,000 has to be typed on one suit, or split by hand, and neither
 is true. Sometimes an advance *is* for a single suit, and more money can come in later, before the bill.

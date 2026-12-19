@@ -528,6 +528,20 @@ export const saveSalaries = (month, entries) =>
   request(`/salaries/${month}`, { method: "PUT", body: { entries } });
 export const getSalaryYear = (year) => request(`/salaries?year=${year}`);
 
+/* ---------------- Advances (for one or several suits) ---------------- */
+
+// An advance changes several suits at once, so wait for the fresh orders list.
+async function thenReloadOrders(promise) {
+  const result = await promise;
+  customersCache = null;
+  await getOrders({ force: true }).catch(() => {});
+  return result;
+}
+export const addAdvance = (data) => thenReloadOrders(request("/advances", { method: "POST", body: data }));
+export const updateAdvance = (id, data) =>
+  thenReloadOrders(request(`/advances/${id}`, { method: "PATCH", body: data }));
+export const deleteAdvance = (id) => thenReloadOrders(request(`/advances/${id}`, { method: "DELETE" }));
+
 /* ---------------- Dress parts and measurements ---------------- */
 
 /** Every part (suit, salwar…) with its measurements; the same for everyone. */

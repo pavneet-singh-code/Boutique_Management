@@ -20,6 +20,9 @@ const FIELD_LABELS = {
   what_to_design: "field.design",
   advance_amount: "pay.advance",
   advance_date: "pay.advanceDate",
+  amount: "pay.advanceAmount",
+  received_on: "pay.advanceDate",
+  method: "adv.method",
   estimated_total: "pay.estimate",
   needs_review: "field.needsReview",
   name: "team.name",
@@ -50,12 +53,12 @@ const FIELD_LABELS = {
   note: "work.note",
 };
 
-const MONEY = new Set(["advance_amount", "estimated_total"]);
+const MONEY = new Set(["advance_amount", "estimated_total", "amount"]);
 // Ids that mean nothing to a person: show just "changed".
 const HIDDEN_VALUES = new Set(["customer_id", "employee_id", "order_id", "assigned_to"]);
 // Task statuses share the "status" field name with order stages.
 const STATUS_KEYS = { assigned: "taskStatus.assigned", in_progress: "taskStatus.in_progress", done: "taskStatus.done" };
-const DATES = new Set(["order_date", "deliver_date", "advance_date", "trial_date", "due_date"]);
+const DATES = new Set(["order_date", "deliver_date", "advance_date", "trial_date", "due_date", "received_on"]);
 
 function formatValue(field, value, t, locale, entity) {
   if (value === null || value === undefined || value === "") return "—";

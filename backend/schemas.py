@@ -242,6 +242,43 @@ class PartsCustom(BaseModel):
     extra: Dict[str, List[PartField]] = {}
 
 
+# ---------------------------------------------------------------- Advances
+
+PayMethod = Literal["cash", "upi", "other"]
+
+
+class AdvanceSuit(BaseModel):
+    id: int
+    order_number: Optional[str] = None
+    used: int = 0  # how much of the advance counts on this suit
+
+
+class AdvanceOut(BaseModel):
+    id: int
+    amount: int  # the whole advance
+    used: int  # the part counted on this suit / bill
+    received_on: Optional[date] = None
+    method: Optional[str] = None
+    note: Optional[str] = None
+    orders: List[AdvanceSuit] = []
+
+
+class AdvanceCreate(BaseModel):
+    order_ids: List[int] = Field(min_length=1)
+    amount: int = Field(gt=0)
+    received_on: Optional[date] = None
+    method: Optional[PayMethod] = None
+    note: Optional[str] = Field(None, max_length=300)
+
+
+class AdvanceUpdate(BaseModel):
+    order_ids: Optional[List[int]] = Field(None, min_length=1)
+    amount: Optional[int] = Field(None, gt=0)
+    received_on: Optional[date] = None
+    method: Optional[PayMethod] = None
+    note: Optional[str] = Field(None, max_length=300)
+
+
 class OrderCreate(BaseModel):
     filename: Optional[str] = None
     order_number: Optional[str] = None
@@ -262,6 +299,10 @@ class OrderCreate(BaseModel):
     paid_in_full: Optional[bool] = None
     paid_total: Optional[int] = Field(None, ge=0)
     paid_on: Optional[date] = None
+    # The advance above is also for these suits (saved before), and / or for
+    # this customer's other suits saved in the same request.
+    advance_order_ids: List[int] = []
+    advance_for_all_new: bool = False
     # The parts of the order with their measurements. On update, the list
     # replaces the order's parts (send each kept part with its id).
     items: Optional[List["OrderItemIn"]] = None
@@ -370,6 +411,7 @@ class OrderResponse(BaseModel):
 
     advance_amount: Optional[int] = None
     advance_date: Optional[date] = None
+    advances: List[AdvanceOut] = []
     estimated_total: Optional[int] = None
     final_total: Optional[int] = None
     billed_date: Optional[date] = None
@@ -497,6 +539,7 @@ class BillResponse(BaseModel):
     lines: List[BillLine]
     subtotal: int
     advance_total: int
+    advances: List[AdvanceOut] = []
     amount_due: int
     created_at: datetime
 
@@ -504,6 +547,8 @@ class BillResponse(BaseModel):
 class CustomerDetail(CustomerSummary):
     orders: List[OrderResponse]
     bills: List[BillResponse]
+    advances: List[AdvanceOut] = []
+    extra_paid: int = 0  # received above the price of what was billed
 
 
 # ---------------------------------------------------------------- Settings

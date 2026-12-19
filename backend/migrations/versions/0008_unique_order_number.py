@@ -5,7 +5,7 @@ app's "Order number check" screen. If any problems are left, the migration
 stops, lists them and changes nothing.
 
 Revision ID: 0008
-Revises: 0009 (parts and measurements were added before this one; 0008 is
+Revises: 0010 (parts, measurements and advances were added before this one; 0008 is
 always the last step because it waits for the clean-up)
 Create Date: 2026-11-11
 """
@@ -13,7 +13,7 @@ from alembic import op
 import sqlalchemy as sa
 
 revision = "0008"
-down_revision = "0009"
+down_revision = "0010"
 branch_labels = None
 depends_on = None
 

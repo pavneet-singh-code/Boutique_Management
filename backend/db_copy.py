@@ -16,12 +16,18 @@ import models  # noqa: F401  (registers every table on Base.metadata)
 from database import Base
 
 # 0009 = dress parts and measurements; 0008 (unique order numbers) comes after it.
-SUPPORTED_REVISIONS = ("0006", "0007", "0009", "0008")
+# 0010 = advances for one or several suits (also before 0008).
+SUPPORTED_REVISIONS = ("0006", "0007", "0009", "0010", "0008")
 # Tables that a database at this version doesn't have yet. (A copy of an older
 # database still gets the empty order_tasks.order_item_id column; 0009 skips
 # what is already there, so the copy can be upgraded as usual.)
 PARTS_TABLES = {"order_items", "customer_measurements"}
-TABLES_ADDED_AFTER = {"0006": {"order_photos"} | PARTS_TABLES, "0007": PARTS_TABLES}
+ADVANCE_TABLES = {"advances", "advance_orders"}
+TABLES_ADDED_AFTER = {
+    "0006": {"order_photos"} | PARTS_TABLES | ADVANCE_TABLES,
+    "0007": PARTS_TABLES | ADVANCE_TABLES,
+    "0009": ADVANCE_TABLES,
+}
 BATCH = 500
 
 

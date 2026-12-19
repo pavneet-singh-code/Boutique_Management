@@ -435,7 +435,7 @@ export default function UploadOrdersPage() {
 
               {currentProblem && <Notice tone="error">{currentProblem}</Notice>}
 
-              <OrderForm key={page.id} value={page.form} onChange={changeField} original={page.original} />
+              <OrderForm key={page.id} value={page.form} onChange={changeField} original={page.original} inBatch={pages.length > 1} />
 
               <PendingPhotos key={`photos-${page.id}`} photos={page.photos || []} onChange={changePhotos} />
 

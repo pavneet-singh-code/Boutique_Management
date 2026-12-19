@@ -122,7 +122,8 @@ export function amount(value) {
 }
 
 /* ---------------- Money: three-step payments ---------------- */
-// 1. advance_amount (+ advance_date)  2. final_total on a bill (+ billed_date)
+// 1. advances: each for one or several suits; `used` is the part counted on
+// this suit (advance_amount is their sum)  2. final_total on a bill (+ billed_date)
 // 3. final_payment_amount (+ final_payment_date). The server works out
 // received / balance / payment_state.
 
@@ -147,12 +148,36 @@ export function receivedBetween(orders, from, to) {
     return date && date >= from && date <= to;
   };
   for (const order of orders) {
-    if (order.advance_amount && inRange(order.advance_date)) total += order.advance_amount;
+    for (const advance of order.advances || []) {
+      if (inRange(advance.received_on)) total += advance.used;
+    }
     if (order.final_payment_amount && inRange(order.final_payment_date)) {
       total += order.final_payment_amount;
     }
   }
   return total;
+}
+
+/** The advance is for several suits, or there is more than one: it can't be
+ *  edited as a single amount on the order form. */
+export function hasSharedAdvance(order) {
+  const advances = order.advances || [];
+  return advances.length > 1 || advances.some((a) => a.orders.length > 1);
+}
+
+/** Advance money a bill with these suits would use: what is counted on them,
+ *  plus the part of their shared advances waiting on suits not billed yet. */
+export function advanceForBill(customer, orderIds, billId = null) {
+  const chosen = new Set(orderIds);
+  const orders = new Map((customer.orders || []).map((o) => [o.id, o]));
+  const free = (id) => {
+    if (chosen.has(id)) return true;
+    const order = orders.get(id);
+    return Boolean(order) && order.payment_state !== "paid" && (!order.bill_id || order.bill_id === billId);
+  };
+  return (customer.advances || [])
+    .filter((a) => a.orders.some((o) => chosen.has(o.id)))
+    .reduce((sum, a) => sum + a.orders.reduce((part, o) => part + (free(o.id) ? o.used : 0), 0), 0);
 }
 
 export function monthRange(key) {

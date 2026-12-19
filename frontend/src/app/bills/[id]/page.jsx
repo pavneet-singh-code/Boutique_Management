@@ -126,6 +126,7 @@ export default function BillPage() {
 
   const finishEditing = (saved) => {
     if (saved) setBill(saved);
+    else reload(); // an advance may have been added meanwhile
     setEditing(false);
     if (wasPaidOn) {
       setPaidOn(wasPaidOn);

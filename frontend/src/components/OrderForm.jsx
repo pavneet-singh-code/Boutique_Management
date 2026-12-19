@@ -10,6 +10,7 @@ import {
   formatDate,
   formatMoney,
   formatMonth,
+  hasSharedAdvance,
   isUnclear,
   monthKeyOf,
   numberDateMismatch,
@@ -17,6 +18,7 @@ import {
   toISODate,
 } from "../lib/orders";
 import { useCan } from "../lib/roles";
+import { AdvanceAlsoFor } from "./Advances";
 import CustomerPicker from "./CustomerPicker";
 import { itemsToForm, itemsToPayload, PartsEditor } from "./Parts";
 import { cx } from "./ui";
@@ -55,6 +57,12 @@ export function toFormValues(order = {}) {
   form.paid_in_full = !order.bill_id && order.payment_state === "paid";
   form.paid_total = form.paid_in_full && order.final_total != null ? String(order.final_total) : "";
   form.paid_on = form.paid_in_full ? toISODate(order.final_payment_date) : "";
+  // An advance for several suits is changed as an advance, not in this form.
+  form.is_saved = Boolean(order.id);
+  form.advances = order.advances || [];
+  form.advance_shared = hasSharedAdvance(order);
+  form.advance_order_ids = []; // new order: other suits this advance is for
+  form.advance_for_all_new = false;
   // Dress parts (suit, salwar…) with their measurements.
   form.items = itemsToForm(order.items || []);
   return form;
@@ -76,6 +84,14 @@ export function toPayload(form) {
       payload.paid_total = amount(form.paid_total) ?? null;
       payload.paid_on = form.paid_on || null;
     }
+  }
+  if (form.advance_shared) {
+    delete payload.advance_amount;
+    delete payload.advance_date;
+  }
+  if (!form.is_saved && payload.advance_amount) {
+    payload.advance_order_ids = form.advance_order_ids || [];
+    payload.advance_for_all_new = Boolean(form.advance_for_all_new);
   }
   payload.items = itemsToPayload(form.items || []);
   return payload;
@@ -118,8 +134,10 @@ function Group({ title, children }) {
 /**
  * `matchMonth`: when the order number is typed, move the order date into the
  * number's month (Add Order). Without it (scans), a one-tap button is offered.
+ * `inBatch`: more orders are being added with this one (upload), so its
+ * advance can be for all of the customer's suits in the upload.
  */
-export default function OrderForm({ value, onChange, original = {}, matchMonth = false }) {
+export default function OrderForm({ value, onChange, original = {}, matchMonth = false, inBatch = false }) {
   const { t, locale } = useI18n();
   const seeMoney = useCan("money");
   const [movedTo, setMovedTo] = useState(null); // date the order date was just moved to
@@ -191,6 +209,7 @@ export default function OrderForm({ value, onChange, original = {}, matchMonth =
             warn={warnFor("customer_name")}
             onChange={(changes) => {
               for (const [field, next] of Object.entries(changes)) onChange(field, next);
+              if ("customer_id" in changes) onChange("advance_order_ids", []);
             }}
           />
         </Field>
@@ -260,17 +279,33 @@ export default function OrderForm({ value, onChange, original = {}, matchMonth =
 
       {seeMoney && (
       <Group title={t("edit.paymentSection")}>
-        <Field label={`${t("pay.advance")} (₹)`} warn={warnFor("advance_amount")}>
-          {text("advance_amount", { inputMode: "decimal" })}
-        </Field>
-        <Field label={t("pay.advanceDate")} warn={warnFor("advance_date")}>
-          <input
-            type="date"
-            value={value.advance_date ?? ""}
-            onChange={(event) => onChange("advance_date", event.target.value)}
-            className={cx(inputClass, "h-12 md:h-11")}
-          />
-        </Field>
+        {value.advance_shared ? (
+          <div className="rounded-xl bg-card-2 px-4 py-3 text-sm text-ink-2 sm:col-span-2">
+            {value.advances.map((a) => (
+              <p key={a.id}>
+                {t("pay.advance")}: <b>{formatMoney(a.amount, locale)}</b>
+                {a.received_on && ` · ${formatDate(a.received_on, locale)}`}
+                {a.orders.length > 1 && ` · ${t("adv.forSuits", { count: a.orders.length })}`}
+              </p>
+            ))}
+            <p className="mt-1 text-xs text-muted">{t("adv.changeElsewhere")}</p>
+          </div>
+        ) : (
+          <>
+            <Field label={`${t("pay.advance")} (₹)`} warn={warnFor("advance_amount")}>
+              {text("advance_amount", { inputMode: "decimal" })}
+            </Field>
+            <Field label={t("pay.advanceDate")} warn={warnFor("advance_date")}>
+              <input
+                type="date"
+                value={value.advance_date ?? ""}
+                onChange={(event) => onChange("advance_date", event.target.value)}
+                className={cx(inputClass, "h-12 md:h-11")}
+              />
+            </Field>
+            {!value.is_saved && <AdvanceAlsoFor form={value} onChange={onChange} inBatch={inBatch} />}
+          </>
+        )}
         <Field
           label={`${t("pay.estimate")} (₹)`}
           warn={warnFor("estimated_total")}

@@ -341,7 +341,7 @@ export function ConfirmDialog({
         role="dialog"
         aria-modal="true"
         aria-labelledby="confirm-title"
-        className="pb-safe relative w-full rounded-t-[2.25rem] bg-card p-6 shadow-2xl sm:max-w-md sm:rounded-[2rem]"
+        className="pb-safe relative max-h-[92dvh] w-full overflow-y-auto rounded-t-[2.25rem] bg-card p-6 shadow-2xl sm:max-w-md sm:rounded-[2rem]"
       >
         <button
           type="button"

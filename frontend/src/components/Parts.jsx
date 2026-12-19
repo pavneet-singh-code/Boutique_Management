@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useState } from "react";
-import { Check, History, LoaderCircle, Pencil, Plus, Trash2, X } from "lucide-react";
+import { Check, History, Layers, LoaderCircle, Pencil, Plus, Trash2, X } from "lucide-react";
 import { deleteMeasurements, getCustomerMeasurements, getParts, updateOrder } from "../lib/api";
 import { useI18n } from "../lib/i18n";
 import { formatDate } from "../lib/orders";
@@ -196,13 +196,14 @@ function PartCard({ item, part, last, onChange, onRemove }) {
       )}
 
       {part.fields.length > 0 && (
-        <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-3 sm:grid-cols-3">
+        // On phones one per line with a wide box, so "45 + 1" is never cut off.
+        <div className="mt-3 grid gap-x-3 gap-y-1.5 sm:grid-cols-2 sm:gap-y-3 lg:grid-cols-3">
           {part.fields.map((field) => (
-            <div key={field.key} className="min-w-0">
-              <label htmlFor={`${item.uid}-${field.key}`} className="block truncate text-[12.5px] font-medium text-ink-2" title={bilingual(field)}>
+            <div key={field.key} className="flex min-w-0 items-center gap-2 sm:block">
+              <label htmlFor={`${item.uid}-${field.key}`} className="w-[36%] shrink-0 text-[12.5px] font-medium leading-tight text-ink-2 sm:block sm:w-auto sm:truncate" title={bilingual(field)}>
                 {bilingual(field)}
               </label>
-              <div className="flex gap-1.5">
+              <div className="flex min-w-0 flex-1 gap-1.5">
                 <input
                   id={`${item.uid}-${field.key}`}
                   autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false}
@@ -284,6 +285,111 @@ function PartCard({ item, part, last, onChange, onRemove }) {
 }
 
 /**
+ * Type a measurement once and put it on several parts (e.g. waist and hip on
+ * the suit, salwar and pant). Boxes left empty change nothing.
+ */
+function FillTogether({ items, catalog, onApply, onCancel }) {
+  const { t, locale } = useI18n();
+  const withFields = items.filter((item) => findPart(catalog, item.part).fields.length > 0);
+  const [chosen, setChosen] = useState(() => withFields.map((item) => item.uid));
+  const [values, setValues] = useState({});
+  const [units, setUnits] = useState({});
+
+  // Two parts of the same kind get a number: "Pant 1", "Pant 2".
+  const nameOf = (item) => {
+    const name = partName(findPart(catalog, item.part), locale);
+    const same = withFields.filter((other) => other.part === item.part);
+    return same.length > 1 ? `${name} ${same.indexOf(item) + 1}` : name;
+  };
+
+  // Every measurement of the chosen parts; the ones on most parts first.
+  const fields = [];
+  for (const item of withFields.filter((it) => chosen.includes(it.uid))) {
+    for (const field of findPart(catalog, item.part).fields) {
+      const known = fields.find((f) => f.key === field.key);
+      if (known) known.on.push(item);
+      else fields.push({ ...field, on: [item] });
+    }
+  }
+  // Length comes last: it usually differs from part to part.
+  fields.sort((a, b) => (a.key === "length") - (b.key === "length") || b.on.length - a.on.length);
+  const typed = fields.filter((field) => (values[field.key] || "").trim());
+
+  const apply = () =>
+    onApply(
+      items.map((item) => {
+        const mine = typed.filter((field) => field.on.includes(item));
+        if (mine.length === 0) return item;
+        return {
+          ...item,
+          values: { ...item.values, ...Object.fromEntries(mine.map((f) => [f.key, values[f.key].trim()])) },
+          units: { ...item.units, ...Object.fromEntries(mine.map((f) => [f.key, units[f.key] || "in"])) },
+        };
+      })
+    );
+
+  return (
+    <div className="rounded-2xl border border-accent/40 bg-card-2 p-4">
+      <p className="text-[15px] font-semibold text-ink">{t("parts.together")}</p>
+      <p className="mt-0.5 text-[13px] text-muted">{t("parts.togetherHelp")}</p>
+      <div className="mt-3 flex flex-wrap gap-2">
+        {withFields.map((item) => {
+          const on = chosen.includes(item.uid);
+          return (
+            <button
+              key={item.uid}
+              type="button"
+              aria-pressed={on}
+              onClick={() => setChosen(on ? chosen.filter((uid) => uid !== item.uid) : [...chosen, item.uid])}
+              className={cx(
+                "flex h-11 items-center gap-1.5 rounded-full pl-2 pr-3.5 text-sm transition",
+                on ? "bg-accent font-medium text-white" : "bg-card text-ink-2"
+              )}
+            >
+              <PartArt part={item.part} className="h-8 w-7" />
+              {nameOf(item)}
+            </button>
+          );
+        })}
+      </div>
+      <div className="mt-4 grid gap-x-3 gap-y-3 sm:grid-cols-2">
+        {fields.map((field) => (
+          <div key={field.key} className="min-w-0">
+            <label htmlFor={`together-${field.key}`} className="block text-[12.5px] font-medium text-ink-2">
+              {bilingual(field)}
+            </label>
+            <div className="flex gap-1.5">
+              <input
+                id={`together-${field.key}`}
+                autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false}
+                value={values[field.key] ?? ""}
+                onChange={(event) => setValues({ ...values, [field.key]: event.target.value })}
+                className={cx(input, "min-w-0")}
+              />
+              <UnitSwitch
+                label={bilingual(field)}
+                value={units[field.key]}
+                onChange={(unit) => setUnits({ ...units, [field.key]: unit })}
+              />
+            </div>
+            <p className="mt-0.5 text-xs text-muted">{field.on.map(nameOf).join(", ")}</p>
+          </div>
+        ))}
+      </div>
+      <div className="mt-4 flex gap-2">
+        <Button onClick={apply} disabled={typed.length === 0}>
+          <Check size={16} />
+          {t("parts.togetherApply")}
+        </Button>
+        <Button variant="ghost" onClick={onCancel}>
+          {t("common.cancel")}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+/**
  * The parts of an order, each with its measurement card.
  * A new part starts from the customer's last measurements for that part.
  */
@@ -294,8 +400,14 @@ export function PartsEditor({ items, onChange, customerId }) {
   const [picking, setPicking] = useState(items.length === 0);
   const lastFor = (key) => sets.find((set) => set.part === key) || null;
 
-  const add = (key) => {
-    onChange([...items, newItem(key, lastFor(key))]);
+  const [picked, setPicked] = useState([]); // parts ticked in the picker
+  const [together, setTogether] = useState(false);
+  const canFillTogether =
+    items.filter((item) => catalog && findPart(catalog, item.part).fields.length > 0).length > 1;
+
+  const addPicked = () => {
+    onChange([...items, ...picked.map((key) => newItem(key, lastFor(key)))]);
+    setPicked([]);
     setPicking(false);
   };
 
@@ -313,6 +425,23 @@ export function PartsEditor({ items, onChange, customerId }) {
 
   return (
     <div className="space-y-3">
+      {canFillTogether &&
+        (together ? (
+          <FillTogether
+            items={items}
+            catalog={catalog}
+            onCancel={() => setTogether(false)}
+            onApply={(next) => {
+              onChange(next);
+              setTogether(false);
+            }}
+          />
+        ) : (
+          <Button variant="secondary" onClick={() => setTogether(true)}>
+            <Layers size={16} />
+            {t("parts.together")}
+          </Button>
+        ))}
       {items.map((item, index) => (
         <PartCard
           key={item.uid}
@@ -326,15 +455,26 @@ export function PartsEditor({ items, onChange, customerId }) {
 
       {picking ? (
         <div className="rounded-2xl bg-card-2 p-3">
-          <p className="mb-2 text-[13px] font-medium text-ink-2">{t("parts.whichPart")}</p>
+          <p className="mb-2 text-[13px] font-medium text-ink-2">{t("parts.whichParts")}</p>
           <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-6">
             {catalog.parts.map((part) => (
               <button
                 key={part.key}
                 type="button"
-                onClick={() => add(part.key)}
-                className="group relative flex flex-col items-center gap-1 rounded-2xl bg-card px-1.5 pb-2 pt-2.5 text-center text-[13px] font-medium leading-tight text-ink transition hover:bg-accent-soft focus-visible:outline-2 focus-visible:outline-accent"
+                aria-pressed={picked.includes(part.key)}
+                onClick={() =>
+                  setPicked(picked.includes(part.key) ? picked.filter((k) => k !== part.key) : [...picked, part.key])
+                }
+                className={cx(
+                  "group relative flex flex-col items-center gap-1 rounded-2xl px-1.5 pb-2 pt-2.5 text-center text-[13px] font-medium leading-tight text-ink transition hover:bg-accent-soft focus-visible:outline-2 focus-visible:outline-accent",
+                  picked.includes(part.key) ? "bg-accent-soft ring-2 ring-accent" : "bg-card"
+                )}
               >
+                {picked.includes(part.key) && (
+                  <span className="absolute left-1.5 top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-accent text-white">
+                    <Check size={13} />
+                  </span>
+                )}
                 <PartArt part={part.key} className="h-16 w-14" />
                 {partName(part, locale)}
                 {lastFor(part.key) && (
@@ -345,11 +485,23 @@ export function PartsEditor({ items, onChange, customerId }) {
               </button>
             ))}
           </div>
-          {items.length > 0 && (
-            <button type="button" onClick={() => setPicking(false)} className="mt-2 h-9 px-1 text-sm text-muted">
-              {t("common.cancel")}
-            </button>
-          )}
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <Button onClick={addPicked} disabled={picked.length === 0}>
+              <Plus size={16} />
+              {picked.length > 1 ? t("parts.addMany", { count: picked.length }) : t("parts.add")}
+            </Button>
+            {items.length > 0 && (
+              <Button
+                variant="ghost"
+                onClick={() => {
+                  setPicked([]);
+                  setPicking(false);
+                }}
+              >
+                {t("common.cancel")}
+              </Button>
+            )}
+          </div>
           {sets.length > 0 && <p className="mt-2 text-xs text-muted">{t("parts.oldHelp")}</p>}
         </div>
       ) : (

@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session, selectinload
 
 import activity
+import advances
 import models
 import schemas
 import services
@@ -54,6 +55,8 @@ def get_customer(customer_id: int, db: Session = Depends(get_db), user=Depends(S
         **services.customer_summary(customer),
         "orders": sorted(customer.orders, key=lambda o: (o.order_date or date.min, o.id)),
         "bills": [services.bill_response(b) for b in sorted(customer.bills, key=lambda b: b.id)],
+        "advances": [a.summary() for a in customer.advances],
+        "extra_paid": advances.customer_extra(customer),
     }
 
 
@@ -105,6 +108,10 @@ def merge_customers(
         order.customer = keep
     for bill in list(other.bills):
         bill.customer = keep
+    for advance in list(other.advances):
+        advance.customer = keep
+    for measurement in list(other.measurements):
+        measurement.customer = keep
     if not keep.phone and other.phone:
         phone, other.phone = other.phone, None
         db.flush()
@@ -131,6 +138,78 @@ def delete_customer(customer_id: int, db: Session = Depends(get_db), user=Depend
     db.delete(customer)
     db.commit()
     return {"message": "Customer deleted"}
+
+
+# ---------------------------------------------------------------- Advances
+
+def get_advance_or_404(db: Session, advance_id: int) -> models.Advance:
+    advance = db.get(models.Advance, advance_id)
+    if not advance:
+        raise HTTPException(status_code=404, detail="Advance not found")
+    return advance
+
+
+def log_advance(db, user, advance, action, **details):
+    orders = [link.order for link in advance.links]
+    customer = advance.customer
+    entity, entity_id = ("customer", customer.id) if customer else ("order", orders[0].id)
+    activity.log(
+        db, user, entity, entity_id, action,
+        label=customer.name if customer else activity.order_label(orders[0]),
+        amount=advance.amount, suits=[o.order_number or str(o.id) for o in orders], **details,
+    )
+
+
+@router.post("/advances", response_model=schemas.AdvanceOut)
+def add_advance(data: schemas.AdvanceCreate, db: Session = Depends(get_db), user=Depends(STAFF)):
+    """Money received before the bill, for one or several suits of a customer."""
+    orders = advances.check_orders(db, data.order_ids)
+    advance = advances.create(
+        db, user, orders, data.amount, data.received_on or services.today_ist(),
+        data.method, (data.note or "").strip() or None,
+    )
+    log_advance(db, user, advance, "advance_added")
+    db.commit()
+    return get_advance_or_404(db, advance.id).summary()
+
+
+@router.patch("/advances/{advance_id}", response_model=schemas.AdvanceOut)
+def update_advance(
+    advance_id: int, data: schemas.AdvanceUpdate, db: Session = Depends(get_db), user=Depends(STAFF)
+):
+    advance = get_advance_or_404(db, advance_id)
+    changes = data.model_dump(exclude_unset=True)
+    touched = [link.order for link in advance.links]
+    fields = ("amount", "received_on", "method", "note")
+    before = activity.snapshot(advance, fields)
+
+    order_ids = changes.pop("order_ids", None)
+    if order_ids is not None and set(order_ids) != {o.id for o in touched}:
+        orders = advances.check_orders(db, order_ids, keep={o.id for o in touched})
+        if any(o.customer_id != advance.customer_id for o in orders):
+            services.conflict("advance_other_customer", "One advance can only be for suits of the same customer.")
+        touched = advances.set_orders(db, advance, orders)
+        db.flush()
+    if changes.get("amount") is None:
+        changes.pop("amount", None)
+    if changes.get("amount", advance.amount) != advance.amount:
+        advances.check_changeable(advance)
+    for key, value in changes.items():
+        setattr(advance, key, value)
+    advances.rebalance(db, touched)
+    log_advance(db, user, advance, "advance_changed",
+                changes=activity.changes(before, activity.snapshot(advance, fields)))
+    db.commit()
+    return get_advance_or_404(db, advance_id).summary()
+
+
+@router.delete("/advances/{advance_id}")
+def delete_advance(advance_id: int, db: Session = Depends(get_db), user=Depends(STAFF)):
+    advance = get_advance_or_404(db, advance_id)
+    log_advance(db, user, advance, "advance_deleted")
+    advances.remove(db, advance)
+    db.commit()
+    return {"message": "Advance deleted"}
 
 
 # ---------------------------------------------------------------- Bills
@@ -179,6 +258,7 @@ def create_bill(data: schemas.BillCreate, db: Session = Depends(get_db), user=De
     services.set_bill_lines(db, bill, data.lines)
     db.flush()
     db.refresh(bill)
+    advances.rebalance(db, bill.orders)
     summary = services.bill_response(bill)
     activity.log(db, user, "bill", bill.id, "created", label=f"{bill.bill_number} {bill.customer.name}", suits=len(summary["lines"]), amount_due=summary["amount_due"])
     db.commit()
@@ -190,6 +270,7 @@ def update_bill(bill_id: int, data: schemas.BillUpdate, db: Session = Depends(ge
     bill = get_bill_or_404(db, bill_id)
     if bill.status == "paid":
         services.conflict("bill_paid", "A paid bill can't be changed. Mark it unpaid first.")
+    touched = list(bill.orders)  # also suits that are taken off the bill
     if data.lines is not None:
         if not data.lines:
             raise HTTPException(status_code=422, detail="A bill needs at least one suit.")
@@ -198,6 +279,7 @@ def update_bill(bill_id: int, data: schemas.BillUpdate, db: Session = Depends(ge
         bill.discount = data.discount
     db.flush()
     db.refresh(bill)
+    advances.rebalance(db, touched + list(bill.orders))
     summary = services.bill_response(bill)
     activity.log(db, user, "bill", bill.id, "updated", label=f"{bill.bill_number} {bill.customer.name}", suits=len(summary["lines"]), amount_due=summary["amount_due"])
     db.commit()
@@ -240,6 +322,7 @@ def combine_bills(data: schemas.BillCombine, db: Session = Depends(get_db), user
         db.delete(bill)
     db.flush()
     db.refresh(combined)
+    advances.rebalance(db, combined.orders)
     summary = services.bill_response(combined)
     activity.log(
         db, user, "bill", combined.id, "created",
@@ -264,8 +347,11 @@ def mark_sent(bill_id: int, db: Session = Depends(get_db), user=Depends(OWNER)):
 @router.post("/bills/{bill_id}/paid", response_model=schemas.BillResponse)
 def mark_paid(bill_id: int, data: schemas.BillPaid, db: Session = Depends(get_db), user=Depends(STAFF)):
     bill = get_bill_or_404(db, bill_id)
-    services.mark_bill_paid(bill, data.paid_on or date.today())
+    if bill.status != "paid":
+        advances.rebalance(db, bill.orders)
+    services.mark_bill_paid(bill, data.paid_on or services.today_ist())
     amount = sum(o.final_payment_amount or 0 for o in bill.orders)
+    advances.rebalance(db, bill.orders)  # anything above the price can go to open suits
     activity.log(db, user, "bill", bill.id, "paid", label=f"{bill.bill_number} {bill.customer.name}", paid_on=bill.paid_on, amount=amount)
     db.commit()
     return services.bill_response(get_bill_or_404(db, bill_id))
@@ -275,6 +361,7 @@ def mark_paid(bill_id: int, data: schemas.BillPaid, db: Session = Depends(get_db
 def mark_unpaid(bill_id: int, db: Session = Depends(get_db), user=Depends(STAFF)):
     bill = get_bill_or_404(db, bill_id)
     services.mark_bill_unpaid(bill)
+    advances.rebalance(db, bill.orders)
     activity.log(db, user, "bill", bill.id, "unpaid", label=f"{bill.bill_number} {bill.customer.name}")
     db.commit()
     return services.bill_response(get_bill_or_404(db, bill_id))
@@ -285,13 +372,15 @@ def delete_bill(bill_id: int, db: Session = Depends(get_db), user=Depends(OWNER)
     bill = get_bill_or_404(db, bill_id)
     if bill.status == "paid":
         services.conflict("bill_paid", "A paid bill can't be deleted. Mark it unpaid first.")
-    for order in list(bill.orders):
+    orders = list(bill.orders)
+    for order in orders:
         order.bill_id = None
         order.final_total = None
         order.billed_date = None
     activity.log(db, user, "bill", bill.id, "deleted", label=f"{bill.bill_number} {bill.customer.name}")
     db.flush()
     db.delete(bill)
+    advances.rebalance(db, orders)
     db.commit()
     return {"message": "Bill deleted"}
 

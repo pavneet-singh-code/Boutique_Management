@@ -1,13 +1,26 @@
 """Customer matching and bill calculations shared by the API routes."""
 
 import re
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
 import models
 import schemas
+
+
+def today_ist() -> date:
+    """The boutique's 'today' (India), whatever timezone the server is in."""
+    return datetime.now(timezone(timedelta(hours=5, minutes=30))).date()
+
+
+def extra_paid(orders):
+    """Money received above the price, for suits that are paid together."""
+    price = sum(o.final_total or 0 for o in orders)
+    bill = orders[0].bill
+    discount = min(bill.discount or 0, price) if bill else 0
+    return max(0, sum(o.received for o in orders) - (price - discount))
 
 
 def name_key(name):
@@ -118,6 +131,12 @@ def bill_response(bill: models.Bill) -> dict:
     subtotal = sum(line["final_total"] for line in lines)
     advance_total = sum(line["advance_amount"] for line in lines)
     discount = min(bill.discount or 0, subtotal)
+    used = {}  # every advance counted on this bill, once
+    for order in orders:
+        for link in order.advance_links:
+            if link.amount:
+                used.setdefault(link.advance_id, [link.advance, 0])[1] += link.amount
+    used = sorted(used.values(), key=lambda pair: (str(pair[0].received_on or ""), pair[0].id))
     return {
         "id": bill.id,
         "bill_number": bill.bill_number,
@@ -129,6 +148,7 @@ def bill_response(bill: models.Bill) -> dict:
         "lines": lines,
         "subtotal": subtotal,
         "advance_total": advance_total,
+        "advances": [advance.summary(amount) for advance, amount in used],
         "amount_due": max(0, subtotal - discount - advance_total),
         "created_at": bill.created_at,
     }
@@ -171,10 +191,9 @@ def set_bill_lines(db: Session, bill: models.Bill, lines):
 
 def mark_bill_paid(bill: models.Bill, paid_on: date):
     """Records payment step 3 on every suit of the bill."""
-    shares = models.split_discount(bill)
+    due = models.split_due(bill)
     for order in bill.orders:
-        owed = (order.final_total or 0) - shares.get(order.id, 0) - (order.advance_amount or 0)
-        order.final_payment_amount = max(0, owed)
+        order.final_payment_amount = due[order.id]
         order.final_payment_date = paid_on
     bill.status = "paid"
     bill.paid_on = paid_on

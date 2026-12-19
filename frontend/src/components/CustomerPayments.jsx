@@ -8,6 +8,7 @@ import { combineBills } from "../lib/api";
 import { useI18n } from "../lib/i18n";
 import { useCan } from "../lib/roles";
 import { formatMoney, receivedOf } from "../lib/orders";
+import { AdvanceList, AdvanceNote } from "./Advances";
 import { BillStatus, PaidInFullDialog } from "./Bills";
 import { OrderMiniRow } from "./OrderRows";
 import { ConfirmDialog, LinkButton, Button, Notice, cx } from "./ui";
@@ -46,6 +47,7 @@ export default function CustomerPayments({ customer, suits, canBill, onChanged }
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
+  const advances = customer.advances || [];
   const paid = suits.filter((o) => o.payment_state === "paid");
   const unpaid = suits.filter((o) => o.payment_state !== "paid");
   const notBilled = unpaid.filter((o) => !o.bill_id && (o.status === "ready" || o.status === "delivered"));
@@ -79,6 +81,35 @@ export default function CustomerPayments({ customer, suits, canBill, onChanged }
   return (
     <div className="space-y-4 px-4 md:px-0">
       {error && <Notice tone="error">{error}</Notice>}
+
+      {customer.extra_paid > 0 && (
+        <Notice tone="warn">
+          <b>{t("adv.extraPaid", { amount: formatMoney(customer.extra_paid, locale) })}</b>
+          <span className="block text-sm">{t("adv.extraPaidHelp")}</span>
+        </Notice>
+      )}
+
+      {/* Advances: each for one or several suits */}
+      {(advances.length > 0 || unpaid.length > 0) && (
+        <Group
+          title={t("adv.title")}
+          total={
+            advances.length > 0
+              ? t("custpay.received", { amount: formatMoney(advances.reduce((sum, a) => sum + a.amount, 0), locale) })
+              : null
+          }
+        >
+          <div className="px-4 py-1">
+            <AdvanceList
+              advances={advances}
+              customerId={customer.id}
+              canEdit={canRecordPay}
+              canAdd={canRecordPay && unpaid.length > 0}
+              onChanged={onChanged}
+            />
+          </div>
+        </Group>
+      )}
 
       {/* Billed, not paid: one bill to send */}
       {billed.length > 0 && (
@@ -145,12 +176,7 @@ export default function CustomerPayments({ customer, suits, canBill, onChanged }
         >
           {suitList(
             notBilled,
-            (order) =>
-              order.advance_amount ? (
-                <span className="text-xs text-muted">
-                  {t("pay.advance")}: {formatMoney(order.advance_amount, locale)}
-                </span>
-              ) : null,
+            (order) => <AdvanceNote order={order} />,
             (order) =>
               canRecordPay ? (
                 <Button variant="secondary" size="sm" onClick={() => setMarkPaid(order)}>
@@ -165,13 +191,9 @@ export default function CustomerPayments({ customer, suits, canBill, onChanged }
       {/* Still being made */}
       {making.length > 0 && (
         <Group title={t("custpay.making", { count: making.length })}>
-          {suitList(making, (order) =>
-            order.advance_amount ? (
-              <span className="text-xs text-muted">
-                {t("pay.advance")}: {formatMoney(order.advance_amount, locale)}
-              </span>
-            ) : null
-          )}
+          {suitList(making, (order) => (
+            <AdvanceNote order={order} />
+          ))}
         </Group>
       )}
 

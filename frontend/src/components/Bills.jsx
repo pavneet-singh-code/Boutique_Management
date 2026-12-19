@@ -15,14 +15,17 @@ import { createBill, getCustomer, updateBill, updateOrder } from "../lib/api";
 import { upiLink, upiQrDataUrl } from "../lib/bill";
 import { BILL_LOCALE, billT, useI18n } from "../lib/i18n";
 import {
+  advanceForBill,
   amount,
   clean,
   formatDate,
   formatMoney,
   toISODate,
 } from "../lib/orders";
+import { useCan } from "../lib/roles";
 import { useResource } from "../lib/useResource";
 import { coverPhoto } from "../lib/photos";
+import { AdvanceDialog, AdvanceList, AdvanceNote } from "./Advances";
 import { Button, Card, ConfirmDialog, EmptyState, LinkButton, Notice, Spinner, cx } from "./ui";
 
 /* ---------------- Status chip ---------------- */
@@ -149,12 +152,22 @@ export function BillDocument({ bill, settings }) {
               </dd>
             </div>
           )}
-          <div className="flex justify-between">
-            <dt className="text-[#3b4a54]">{t("bills.lessAdvance")}</dt>
-            <dd className="tabular-nums">
-              − {formatMoney(bill.advance_total, locale)}
-            </dd>
-          </div>
+          {/* Every advance with its date, so the customer sees each payment. */}
+          {(bill.advances || []).map((advance) => (
+            <div key={advance.id} className="flex justify-between gap-3">
+              <dt className="text-[#3b4a54]">
+                {advance.received_on
+                  ? t("bills.advanceOn", { date: formatDate(advance.received_on, locale) })
+                  : t("bills.lessAdvance")}
+                {advance.used < advance.amount && (
+                  <span className="block text-xs text-[#667781]">
+                    {t("bills.advancePart", { total: formatMoney(advance.amount, locale) })}
+                  </span>
+                )}
+              </dt>
+              <dd className="whitespace-nowrap tabular-nums">− {formatMoney(advance.used, locale)}</dd>
+            </div>
+          ))}
           <div className="flex justify-between border-t border-[#e9edef] pt-3 text-xl font-bold">
             <dt>{t("bills.amountDue")}</dt>
             <dd className="tabular-nums">
@@ -208,7 +221,7 @@ export function BillDocument({ bill, settings }) {
 export function BillEditor({ customerId, bill, preselect = [], onSaved }) {
   const { t, locale, tError } = useI18n();
   const loader = useCallback(() => getCustomer(customerId), [customerId]);
-  const { data: customer, error } = useResource(
+  const { data: customer, error, reload } = useResource(
     loader,
     true,
     `customer:${customerId}`,
@@ -220,6 +233,7 @@ export function BillEditor({ customerId, bill, preselect = [], onSaved }) {
   );
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
+  const [addingAdvance, setAddingAdvance] = useState(false);
 
   const available = useMemo(
     () =>
@@ -258,9 +272,13 @@ export function BillEditor({ customerId, bill, preselect = [], onSaved }) {
     (sum, o) => sum + (amount(lines[o.id].price) ?? 0),
     0,
   );
-  const advance = chosen.reduce((sum, o) => sum + (o.advance_amount || 0), 0);
   const disc = Math.min(amount(discount) ?? 0, subtotal);
-  const due = Math.max(0, subtotal - disc - advance);
+  // A shared advance may be larger than this bill: only what's needed is used.
+  const advance = Math.min(
+    advanceForBill(customer, chosen.map((o) => o.id), bill?.id),
+    subtotal - disc,
+  );
+  const due = subtotal - disc - advance;
 
   const update = (id, changes) =>
     setLines((prev) => ({ ...prev, [id]: { ...prev[id], ...changes } }));
@@ -345,12 +363,7 @@ export function BillEditor({ customerId, bill, preselect = [], onSaved }) {
                     <span className="block text-[15px] text-ink">
                       {clean(order.what_to_design) || "—"}
                     </span>
-                    {order.advance_amount ? (
-                      <span className="block text-xs text-muted">
-                        {t("pay.advance")}:{" "}
-                        {formatMoney(order.advance_amount, locale)}
-                      </span>
-                    ) : null}
+                    <AdvanceNote order={order} />
                   </span>
                 </label>
                 {line.on && (
@@ -396,6 +409,18 @@ export function BillEditor({ customerId, bill, preselect = [], onSaved }) {
           <span className="text-muted">{t("bills.lessAdvance")}</span>
           <span className="tabular-nums">− {formatMoney(advance, locale)}</span>
         </div>
+        <div>
+          <Button
+            variant="secondary"
+            size="sm"
+            disabled={chosen.length === 0}
+            onClick={() => setAddingAdvance(true)}
+          >
+            <Wallet size={16} />
+            {t("pay.addAdvance")}
+          </Button>
+          <p className="mt-1 text-xs text-muted">{t("adv.onBillHelp")}</p>
+        </div>
         <div className="flex justify-between border-t border-line pt-3 text-lg font-bold">
           <span>{t("bills.amountDue")}</span>
           <span className="tabular-nums">{formatMoney(due, locale)}</span>
@@ -403,6 +428,16 @@ export function BillEditor({ customerId, bill, preselect = [], onSaved }) {
       </Card>
 
       {saveError && <Notice tone="error">{saveError}</Notice>}
+      {addingAdvance && (
+        <AdvanceDialog
+          customerId={customer.id}
+          preselect={chosen.map((o) => o.id)}
+          onClose={(saved) => {
+            setAddingAdvance(false);
+            if (saved) reload();
+          }}
+        />
+      )}
 
       <div className="pb-safe sticky bottom-0 z-20 -mx-4 border-t border-line bg-card/95 px-4 py-3 backdrop-blur md:static md:mx-0 md:border-0 md:bg-transparent md:p-0">
         <Button
@@ -501,98 +536,43 @@ export function PaidInFullDialog({ order, onClose }) {
   );
 }
 
-/** Owner: record or change the advance without opening "Edit order". */
-function AdvanceDialog({ order, onClose }) {
-  const { t, tError } = useI18n();
-  // Starts from the current advance (the dialog is mounted only while open).
-  const [value, setValue] = useState(order.advance_amount ? String(order.advance_amount) : "");
-  const [date, setDate] = useState(order.advance_date || order.order_date || toISODate(new Date()));
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-
-  const save = async () => {
-    const money = amount(value);
-    if (money == null || money < 0) {
-      setError(t("pay.advanceNeeded"));
-      return;
-    }
-    setBusy(true);
-    setError("");
-    try {
-      await updateOrder(order.id, { advance_amount: money, advance_date: date || null });
-      onClose();
-    } catch (err) {
-      setError(tError(err));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const inputClass =
-    "mt-1.5 h-11 w-full rounded-xl border border-line bg-card px-3 text-[16px] outline-none focus:border-accent";
-  return (
-    <ConfirmDialog
-      open
-      tone="primary"
-      title={order.advance_amount ? t("pay.changeAdvance") : t("pay.addAdvance")}
-      body={t("pay.advanceHelp")}
-      confirmLabel={t("common.save")}
-      busy={busy}
-      onCancel={onClose}
-      onConfirm={save}
-    >
-      <div className="space-y-3">
-        <label className="block">
-          <span className="text-[13px] font-medium text-ink-2">{t("pay.advanceAmount")}</span>
-          <input
-            inputMode="decimal"
-            value={value}
-            onChange={(event) => setValue(event.target.value)}
-            placeholder="0"
-            className={inputClass}
-          />
-        </label>
-        <label className="block">
-          <span className="text-[13px] font-medium text-ink-2">{t("pay.advanceDate")}</span>
-          <input type="date" value={date} onChange={(event) => setDate(event.target.value)} className={inputClass} />
-        </label>
-        {error && <Notice tone="error">{error}</Notice>}
-      </div>
-    </ConfirmDialog>
-  );
-}
-
 export function PaymentSteps({ order, canBill = false }) {
   const { t, locale } = useI18n();
-  const [advanceOpen, setAdvanceOpen] = useState(false);
+  const canRecordPay = useCan("recordPayments");
+  const advances = order.advances || [];
   const on = (date) =>
     date ? ` ${t("pay.onDate", { date: formatDate(date, locale) })}` : "";
   const billed = order.final_total != null;
   const paid = order.payment_state === "paid";
-  // The advance can't change once the bill is paid (it's part of the money received).
-  const canChangeAdvance = canBill && !paid;
+  // The advance can't change once the suit is paid (it's part of the money received).
+  const canChangeAdvance = canRecordPay && !paid;
+  const counted = advances.reduce((sum, a) => sum + a.used, 0);
+  const whole = advances.reduce((sum, a) => sum + a.amount, 0);
 
   return (
     <div>
       <ol className="divide-y divide-line">
         <Step
-          done={Boolean(order.advance_amount)}
+          done={advances.length > 0}
           icon={Wallet}
           title={`1. ${t("pay.step1")}`}
         >
-          {order.advance_amount
-            ? `${formatMoney(order.advance_amount, locale)}${on(order.advance_date)}`
-            : "—"}
+          {advances.length === 0 && <span className="block">—</span>}
+          <AdvanceList
+            advances={advances}
+            customerId={order.customer_id}
+            preselect={[order.id]}
+            canEdit={canChangeAdvance}
+          />
+          {counted !== whole && (
+            <span className="block text-xs text-muted">
+              {t("adv.countedHere", { amount: formatMoney(counted, locale) })}
+            </span>
+          )}
           {order.estimated_total != null && (
             <span className="block text-xs text-muted">
               {t("pay.estimate")}: {formatMoney(order.estimated_total, locale)}
             </span>
-          )}
-          {canChangeAdvance && (
-            <Button variant="secondary" size="sm" className="mt-2" onClick={() => setAdvanceOpen(true)}>
-              <Wallet size={16} />
-              {order.advance_amount ? t("pay.changeAdvance") : t("pay.addAdvance")}
-            </Button>
           )}
         </Step>
         <Step done={billed} icon={FileText} title={`2. ${t("pay.step2")}`}>
@@ -645,9 +625,6 @@ export function PaymentSteps({ order, canBill = false }) {
           {formatMoney(order.received ?? 0, locale)}
         </span>
       </div>
-      {canChangeAdvance && advanceOpen && (
-        <AdvanceDialog order={order} onClose={() => setAdvanceOpen(false)} />
-      )}
     </div>
   );
 }

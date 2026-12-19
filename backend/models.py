@@ -28,6 +28,7 @@ class Customer(Base):
 
     orders = relationship("Order", back_populates="customer")
     bills = relationship("Bill", back_populates="customer")
+    advances = relationship("Advance", back_populates="customer", order_by="Advance.id")
     measurements = relationship(
         "CustomerMeasurement",
         back_populates="customer",
@@ -71,7 +72,8 @@ class Order(Base):
     deliver_date = Column(Date, nullable=True)
     what_to_design = Column(Text, nullable=True)
 
-    # Payment step 1: advance when the order is taken
+    # Payment step 1: advance when the order is taken. A copy of this suit's
+    # part of its advances: only advances.py writes these two.
     advance_amount = Column(Integer, nullable=True)
     advance_date = Column(Date, nullable=True)
     # The rough total written on the order form (the real total is set on the bill)
@@ -128,6 +130,21 @@ class Order(Base):
         lazy="selectin",
     )
 
+    # Advances this suit is part of (see advances.py). An advance can be for several suits.
+    advance_links = relationship(
+        "AdvanceOrder",
+        back_populates="order",
+        order_by="AdvanceOrder.advance_id",
+        passive_deletes=True,
+        lazy="selectin",
+    )
+
+    @property
+    def advances(self):
+        """Every advance for this suit: the whole amount, the part counted here,
+        and all the suits it is for."""
+        return [link.advance.summary(link.amount) for link in self.advance_links]
+
     @property
     def cover_photo(self):
         """The one photo to show when there's room for only one."""
@@ -173,8 +190,11 @@ class Order(Base):
         """Still to collect. Only known once the final total is set on a bill."""
         if self.final_total is None:
             return None
-        discount = self.bill_discount_share
-        return max(0, self.final_total - discount - self.received)
+        if self.payment_state == "paid":
+            return 0
+        if self.bill:
+            return split_due(self.bill).get(self.id, 0)
+        return max(0, self.final_total - self.received)
 
     @property
     def bill_discount_share(self):
@@ -210,6 +230,74 @@ def split_discount(bill):
         shares[order.id] = share
         given += share
     return shares
+
+
+def split_due(bill):
+    """What is still to pay on a bill, divided over its suits. If one suit's
+    advance is more than its price, the rest lowers the others, so the parts
+    always add up to the bill's amount due."""
+    discounts = split_discount(bill)
+    orders = sorted(bill.orders, key=lambda o: o.id)
+    owed = {o.id: (o.final_total or 0) - discounts.get(o.id, 0) - (o.advance_amount or 0) for o in orders}
+    spare = -sum(amount for amount in owed.values() if amount < 0)
+    due = {}
+    for order in orders:
+        amount = max(0, owed[order.id])
+        used = min(spare, amount)
+        spare -= used
+        due[order.id] = amount - used
+    return due
+
+
+class Advance(Base):
+    """Money received before the bill, for one suit or several (see advances.py)."""
+
+    __tablename__ = "advances"
+
+    id = Column(Integer, primary_key=True, index=True)
+    customer_id = Column(Integer, ForeignKey("customers.id"), nullable=True, index=True)
+    amount = Column(Integer, nullable=False)
+    received_on = Column(Date, nullable=True)
+    method = Column(String, nullable=True)  # cash | upi | other
+    note = Column(Text, nullable=True)
+    created_by = Column(Integer, ForeignKey("employees.id"), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+    customer = relationship("Customer", back_populates="advances")
+    links = relationship(
+        "AdvanceOrder",
+        back_populates="advance",
+        cascade="all, delete-orphan",
+        order_by="AdvanceOrder.order_id",
+        lazy="selectin",
+    )
+
+    def summary(self, used=None):
+        return {
+            "id": self.id,
+            "amount": self.amount,
+            "used": self.amount if used is None else used,
+            "received_on": self.received_on,
+            "method": self.method,
+            "note": self.note,
+            "orders": [
+                {"id": link.order_id, "order_number": link.order.order_number, "used": link.amount}
+                for link in self.links
+            ],
+        }
+
+
+class AdvanceOrder(Base):
+    """A suit an advance is for, and how much of the advance counts on it."""
+
+    __tablename__ = "advance_orders"
+
+    advance_id = Column(Integer, ForeignKey("advances.id", ondelete="CASCADE"), primary_key=True)
+    order_id = Column(Integer, ForeignKey("orders.id", ondelete="CASCADE"), primary_key=True, index=True)
+    amount = Column(Integer, nullable=False, default=0)
+
+    advance = relationship("Advance", back_populates="links", lazy="joined")
+    order = relationship("Order", back_populates="advance_links")
 
 
 class AppSetting(Base):
