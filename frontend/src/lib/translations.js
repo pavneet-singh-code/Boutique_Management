@@ -597,7 +597,7 @@ const en = {
   "pending.count": "{count} need attention",
 
   "mywork.today": "My work",
-  "mywork.doneRecently": "Done recently",
+  "mywork.doneRecently": "Done in the last 7 days",
   "mywork.nothing": "No work right now. 🙌",
   "mywork.orderInfo": "Order {number}",
   "mywork.customer": "For {name}",
@@ -1609,7 +1609,7 @@ const hi = {
   "pending.count": "{count} पर ध्यान देना है",
 
   "mywork.today": "मेरा काम",
-  "mywork.doneRecently": "हाल में पूरा किया",
+  "mywork.doneRecently": "पिछले 7 दिन में पूरा किया",
   "mywork.nothing": "अभी कोई काम नहीं। 🙌",
   "mywork.orderInfo": "ऑर्डर {number}",
   "mywork.customer": "{name} के लिए",

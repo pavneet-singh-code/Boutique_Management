@@ -305,9 +305,10 @@ def confirm_status(data: schemas.ConfirmStatus, db: Session = Depends(get_db), u
 
 @router.get("/tasks/mine", response_model=List[schemas.MyTask])
 def my_tasks(db: Session = Depends(get_db), user=Depends(ANYONE)):
-    """Your open steps, plus what you finished in the last 14 days."""
+    """Your open steps, plus what you finished in the last 7 days
+    (finished work then disappears from your list)."""
     roll_over_tasks(db)
-    since = datetime.now(timezone.utc) - timedelta(days=14)
+    since = datetime.now(timezone.utc) - timedelta(days=7)
     tasks = (
         db.query(models.OrderTask)
         .options(
