@@ -164,6 +164,13 @@ class PinChange(BaseModel):
     current_pin: Optional[str] = None
 
 
+@router.post("/refresh")
+def refresh_login(user: models.Employee = Depends(ANYONE)):
+    """A new 30-day login for someone using the app, so nobody who opens it
+    regularly is ever logged out."""
+    return {"access_token": create_access_token(user), "token_type": "bearer"}
+
+
 @router.post("/me/pin")
 def change_my_pin(data: PinChange, user: models.Employee = Depends(ANYONE), db: Session = Depends(get_db)):
     if user.pin_hash and not (data.current_pin and verify_password(data.current_pin, user.pin_hash)):

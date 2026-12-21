@@ -96,6 +96,46 @@ function detailMessage(data, status) {
   return status >= 500 ? "error.generic" : `Request failed (${status})`;
 }
 
+// The free server sleeps when nobody uses it and takes up to a minute to
+// wake. Meanwhile the phone may report "no connection" (or the server 502 /
+// 503), so reading data and logging in keep trying for about a minute.
+const WAKE_WAITS = [2000, 3000, 5000, 8000, 12000, 15000, 15000];
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function fetchPatiently(url, options, retry) {
+  for (let attempt = 0; ; attempt++) {
+    let response = null;
+    try {
+      response = await fetch(url, options);
+    } catch {
+      // no answer at all
+    }
+    const waking = !response || [502, 503, 504].includes(response.status);
+    if (!waking || !retry || attempt >= WAKE_WAITS.length) {
+      if (!response) throw new Error("error.network");
+      return response;
+    }
+    await sleep(WAKE_WAITS[attempt]);
+  }
+}
+
+// Logins last 30 days; while someone uses the app it is renewed (at most
+// once a day), so only a phone unused for 30 days has to log in again.
+let renewedAt = 0;
+function renewLogin() {
+  if (Date.now() - renewedAt < 24 * 3600 * 1000) return;
+  renewedAt = Date.now();
+  try {
+    const payload = JSON.parse(atob(getToken().split(".")[1].replace(/-/g, "+").replace(/_/g, "/")));
+    if (payload.exp * 1000 - Date.now() > 29 * 24 * 3600 * 1000) return; // issued today
+  } catch {
+    return;
+  }
+  request("/auth/refresh", { method: "POST" })
+    .then((data) => data?.access_token && getToken() && setToken(data.access_token))
+    .catch(() => {});
+}
+
 async function request(path, { method = "GET", body, auth = true } = {}) {
   const headers = {};
 
@@ -111,19 +151,15 @@ async function request(path, { method = "GET", body, auth = true } = {}) {
     payload = JSON.stringify(body);
   }
 
-  let response;
-  try {
-    response = await fetch(`${API_URL}${path}`, {
-      method,
-      headers,
-      body: payload,
-      cache: "no-store",
-    });
-  } catch {
-    throw new Error("error.network");
-  }
+  const retry = method === "GET" || path === "/auth/login";
+  const response = await fetchPatiently(
+    `${API_URL}${path}`,
+    { method, headers, body: payload, cache: "no-store" },
+    retry
+  );
 
   if (auth && response.status === 401) throw sessionExpired();
+  if (auth && response.ok && path !== "/auth/refresh") renewLogin();
 
   const text = await response.text();
   let data = null;
