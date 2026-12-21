@@ -3,7 +3,7 @@
 The list of things that don't work well yet. We'll work through it next week.
 Tick a box (`[x]`) when something is done.
 
-**Last updated:** 12 Dec 2026
+**Last updated:** 21 Dec 2026
 
 ---
 
@@ -96,8 +96,14 @@ One line is enough. Screenshots help.
 
 ### Hosting and speed
 - [ ] **The app is slow after a quiet spell.** Render's free plan sleeps after about 15 minutes, so the first open
-  takes 30–60 seconds. The fix is Render's paid plan (about $7/month), or a free "keep awake" ping
-  (works, but bends Render's rules).
+  takes 30–60 seconds. Since 21 Dec the app waits for it instead of saying "check your internet", but the
+  first open is still slow. The fix is Render's paid plan (about $7/month), or an uptime checker (below).
+- [ ] **To do: add an uptime checker.** A free service (e.g. UptimeRobot or cron-job.org) opens the server's
+  address every 10 minutes, so it never falls asleep and the app opens straight away. It also sends an email
+  when the server is down, so we hear about problems before Mom does. Setup takes about 5 minutes: sign up,
+  add `https://boutique-management-7xo2.onrender.com/` with a 10-minute check. Note: keeping a free server
+  awake bends Render's free-plan rules, and 24/7 uses most of the free 750 hours a month. The clean
+  alternative is the paid plan.
 - [ ] **PDF scanning stops after about 20 scans a day** (Gemini's free limit). The fix is a paid Gemini key,
   which is cheap per scan.
 - [ ] **The old PythonAnywhere site is still online.** It runs old code against an old copy of the data. Delete it
@@ -106,8 +112,10 @@ One line is enough. Screenshots help.
 ### On your PC
 - [ ] **`Start-Boutique-App.bat` won't start.** The PC's own database copy needs the photos upgrade (`0007`).
   The live app is not affected.
-- [ ] **`Backup-Boutique-DB.bat` still points to PythonAnywhere.** Delete `backup-config.txt` next to it, and
-  enter the Render address the next time it asks.
+- [ ] **`Backup-Boutique-DB.bat` still points to PythonAnywhere.** Use `backup-neon.py` instead (below), and
+  delete the old `.bat`/`.ps1` some time.
+- [x] **Backups:** `repo\backend\.venv\Scripts\python.exe backup-neon.py` (in the BoutiqueManagement folder)
+  copies the live database, checks every table, then keeps only the newest backup (21 Dec).
 
 ### Quality
 - [ ] **No automated tests.** Every change is checked by hand and with screenshots. A small set of tests for
@@ -124,6 +132,11 @@ One line is enough. Screenshots help.
 ---
 
 ## 3. Done recently
+
+- [x] **One advance for several suits** (Phase 8), also added while making a bill; measuring several parts
+  together (19 Dec).
+- [x] "Check your internet" when the server was waking up: the app now waits up to a minute (21 Dec).
+- [x] Logged out after 30 days even when using the app: logins now renew themselves (21 Dec).
 
 - [x] Bills: a **To bill** tab — ready or delivered suits with no bill, and bills not paid yet (3 Dec).
 - [x] Bills: suit photos next to each order number when making a bill (3 Dec).
