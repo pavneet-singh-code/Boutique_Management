@@ -39,6 +39,12 @@ jobs:
               echo "The server is up."
               exit 0
             fi
+            if [ "$code" = "429" ]; then
+              # Render's Cloudflare is asking automatic visitors to slow down.
+              # That isn't the server being down: stop, and don't send an alarm.
+              echo "::warning::Cloudflare asked us to slow down (429); skipping this check."
+              exit 0
+            fi
             sleep 30
           done
           echo "::error::The boutique server did not answer for about 5 minutes."
