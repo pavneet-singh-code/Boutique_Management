@@ -99,7 +99,7 @@ One line is enough. Screenshots help.
   takes 30–60 seconds. Since 21 Dec the app waits for it instead of saying "check your internet", but the
   first open is still slow. The fix is Render's paid plan (about $7/month), or an uptime checker (below).
 - [x] **Uptime checker** (26 Dec): `.github/workflows/keep-awake.yml` opens the server every 10 minutes from
-  GitHub, so it stays awake, and GitHub emails the owner if it doesn't answer. See runs on GitHub → Actions.
+  9 AM to 7 PM India time, so it stays awake in shop hours (after 7 PM it sleeps and the app waits for it), and GitHub emails the owner if it doesn't answer. See runs on GitHub → Actions.
   GitHub may run it a few minutes late, so the server can still fall asleep now and then. GitHub stops
   scheduled runs in a repository with no changes for 60 days (it emails first): then press "Enable".
   Keeping a free server awake bends Render's free-plan rules; the clean alternative is the paid plan.
