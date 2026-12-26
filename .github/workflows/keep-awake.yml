@@ -1,5 +1,7 @@
-# Uptime checker: opens the server every 10 minutes so Render's free plan
-# doesn't put it to sleep (the app then opens straight away), and fails -
+# Uptime checker: opens the server every 10 minutes during shop hours,
+# 9 AM to 7 PM India time, so Render's free plan doesn't put it to sleep
+# then (the app opens straight away). Outside those hours the server may
+# sleep and the app waits for it to wake. The check fails -
 # GitHub then emails the repository owner - if the server doesn't answer
 # for about 5 minutes.
 #
@@ -9,7 +11,10 @@ name: Keep the server awake
 
 on:
   schedule:
-    - cron: "*/10 * * * *" # GitHub may run it a few minutes late
+    # GitHub's times are UTC; India is UTC + 5:30. GitHub may run late.
+    - cron: "30-50/10 3 * * *" # 9:00, 9:10, 9:20 AM
+    - cron: "*/10 4-12 * * *"  # 9:30 AM to 6:20 PM
+    - cron: "0-30/10 13 * * *" # 6:30, 6:40, 6:50, 7:00 PM
   workflow_dispatch: # "Run workflow" button on the Actions tab
   push:
     paths: [".github/workflows/keep-awake.yml"] # test it when this file changes
