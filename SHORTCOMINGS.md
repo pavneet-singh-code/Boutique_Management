@@ -98,12 +98,11 @@ One line is enough. Screenshots help.
 - [ ] **The app is slow after a quiet spell.** Render's free plan sleeps after about 15 minutes, so the first open
   takes 30–60 seconds. Since 21 Dec the app waits for it instead of saying "check your internet", but the
   first open is still slow. The fix is Render's paid plan (about $7/month), or an uptime checker (below).
-- [ ] **To do: add an uptime checker.** A free service (e.g. UptimeRobot or cron-job.org) opens the server's
-  address every 10 minutes, so it never falls asleep and the app opens straight away. It also sends an email
-  when the server is down, so we hear about problems before Mom does. Setup takes about 5 minutes: sign up,
-  add `https://boutique-management-7xo2.onrender.com/` with a 10-minute check. Note: keeping a free server
-  awake bends Render's free-plan rules, and 24/7 uses most of the free 750 hours a month. The clean
-  alternative is the paid plan.
+- [x] **Uptime checker** (26 Dec): `.github/workflows/keep-awake.yml` opens the server every 10 minutes from
+  GitHub, so it stays awake, and GitHub emails the owner if it doesn't answer. See runs on GitHub → Actions.
+  GitHub may run it a few minutes late, so the server can still fall asleep now and then. GitHub stops
+  scheduled runs in a repository with no changes for 60 days (it emails first): then press "Enable".
+  Keeping a free server awake bends Render's free-plan rules; the clean alternative is the paid plan.
 - [ ] **PDF scanning stops after about 20 scans a day** (Gemini's free limit). The fix is a paid Gemini key,
   which is cheap per scan.
 - [ ] **The old PythonAnywhere site is still online.** It runs old code against an old copy of the data. Delete it
